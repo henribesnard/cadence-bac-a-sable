@@ -1,12 +1,10 @@
 # Critique de la spécification « Carnet de notes » — version 1 (e171eca)
-# Passe de planification, branche plan/v1. Aucun plan n'est écrit à ce stade.
+# Passe de planification, branche plan/v1. Aucun plan n’est écrit à ce stade.
+# Révision : le format du plan est désormais fourni par la demande de passe et `AGENTS.md`
+# sera écrit avec le plan ; l’ancienne question Q1 et les manques correspondants sont retirés.
+# Les codes des questions restantes sont conservés pour rester stables.
 
 manques:
-  - >-
-    Documents de référence absents du dépôt : `AGENTS.md` (annoncé comme faisant foi) et
-    `docs/FORMAT-PLAN.md` (format du plan) n'existent ni sur `main` ni sur `plan/v1`
-    (vérifié par `git ls-tree -r --name-only origin/main`). Les conventions du projet et le
-    format attendu du plan ne sont donc pas connus.
   - >-
     Modèle d'une note non défini (E2) : texte seul ou titre + corps, date de création,
     identifiant, étiquettes, texte multiligne accepté ou non, longueur maximale.
@@ -59,9 +57,11 @@ contradictions:
     présuppose une commande de lecture qu'aucune exigence ne définit ni ne place dans le
     découpage.
   - >-
-    Demande de passe (« lis d'abord `AGENTS.md`… il fait foi », « Format du plan :
-    `docs/FORMAT-PLAN.md` ») contre l'état du dépôt à e171eca, qui ne contient aucun des
-    deux fichiers.
+    E5 « Dépend de : E1 » contre son critère « le guide décrit chaque commande avec un
+    exemple » : les commandes `ajouter`, `chercher` et `exporter` sont livrées par E2, E3 et
+    E4 ; un guide terminé après E1 seule ne peut pas satisfaire le critère. E5 dépend en
+    pratique d’E2, E3 et E4 (ou doit être découpée en un squelette après E1 et un complément
+    en fin de plan).
 
 hypotheses:
   - >-
@@ -88,28 +88,11 @@ hypotheses:
     Chaque critère d'exigence se traduit par au moins un test pytest de bout en bout
     appelant la commande (par `subprocess` ou par la fonction `main`), compté dans
     l'artefact `junit`.
+  - >-
+    Toutes les sessions s’exécutent en environnement `CLOUD`, sans secret ni jalon humain :
+    la spécification exclut tout service externe et toute dépendance réseau.
 
 questions:
-  - code: Q1
-    texte: >-
-      Les fichiers `AGENTS.md` et `docs/FORMAT-PLAN.md`, cités comme références par la
-      demande, sont absents du dépôt. Comment le planificateur doit-il obtenir les
-      conventions et le format du plan ?
-    bloquante: true
-    options:
-      - >-
-        Le porteur ajoute les deux fichiers sur `main` avant la passe suivante : le plan
-        suit le format officiel, sans reprise ultérieure.
-      - >-
-        Le planificateur propose lui-même un format de plan dans sa pull request : le plan
-        peut être écrit tout de suite, mais risque d'être refusé ou repris par
-        l'Orchestrateur.
-      - >-
-        L'Orchestrateur fournit le format dans la prochaine demande : pas de modification du
-        dépôt, mais le format n'est pas versionné avec le projet.
-    recommandation: >-
-      Option 1 : ajouter les deux fichiers sur `main`, puisque la demande les déclare
-      faisant foi et que le contrôle du plan en dépendra.
   - code: Q2
     texte: >-
       Qu'est-ce qu'une note, et comment la relit-on pour satisfaire le critère d'E2
@@ -197,3 +180,10 @@ questions:
     hypothese: >-
       À défaut, E3 est planifiée après E2 et ses tests créent les notes avec
       `carnet ajouter` ; la spécification n'est pas modifiée par le planificateur.
+  - code: Q11
+    texte: >-
+      La dépendance d'E5 doit-elle être corrigée en « E2, E3, E4 » (voir contradictions) ?
+    bloquante: false
+    hypothese: >-
+      À défaut, E5 est planifiée en dernière session, après E2, E3 et E4, pour que le guide
+      couvre toutes les commandes ; la spécification n'est pas modifiée par le planificateur.
