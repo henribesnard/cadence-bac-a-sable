@@ -8,6 +8,8 @@ import argparse
 import sys
 from importlib.metadata import version
 
+from carnet import storage
+
 
 def build_parser() -> argparse.ArgumentParser:
     """Construit l'analyseur d'arguments de la commande `carnet`."""
@@ -28,13 +30,62 @@ def build_parser() -> argparse.ArgumentParser:
         version=f"carnet {version('carnet')}",
         help="affiche la version du carnet et quitte",
     )
-    parser.add_subparsers(
+    commandes = parser.add_subparsers(
         dest="commande",
         required=True,
         metavar="commande",
         title="commandes",
     )
+
+    ajouter = commandes.add_parser(
+        "ajouter",
+        help="ajoute une note au carnet",
+        description="Ajoute une note au carnet. Le texte est enregistré tel quel.",
+    )
+    ajouter.add_argument("texte", help="texte de la note (non vide)")
+    ajouter.set_defaults(func=run_ajouter, parser=ajouter)
+
+    lister = commandes.add_parser(
+        "lister",
+        help="affiche toutes les notes dans l'ordre de saisie",
+        description="Affiche toutes les notes, dans l'ordre de saisie, une par ligne.",
+    )
+    lister.set_defaults(func=run_lister, parser=lister)
     return parser
+
+
+def report_error(message: str) -> int:
+    """Écrit un message d'erreur d'exécution sur la sortie d'erreur ; renvoie 1."""
+    print(f"carnet : erreur : {message}", file=sys.stderr)
+    return 1
+
+
+def run_ajouter(args: argparse.Namespace) -> int:
+    """Sous-commande `ajouter` : enregistre le texte reçu, sans le modifier."""
+    if not args.texte.strip():
+        args.parser.print_usage(sys.stderr)
+        print(
+            "carnet ajouter : erreur : le texte de la note ne peut pas être vide",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        storage.add_note(args.texte)
+    except storage.StorageError as erreur:
+        return report_error(str(erreur))
+    print("Note ajoutée.")
+    return 0
+
+
+def run_lister(args: argparse.Namespace) -> int:
+    """Sous-commande `lister` : écrit chaque note suivie d'un saut de ligne."""
+    try:
+        textes = storage.load_notes()
+    except storage.StorageError as erreur:
+        return report_error(str(erreur))
+    for texte in textes:
+        sys.stdout.write(texte + "\n")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

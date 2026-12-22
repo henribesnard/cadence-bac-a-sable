@@ -10,7 +10,7 @@ def carnet_isole(tmp_path, monkeypatch):
     `CARNET_FICHIER`, `HOME` et `XDG_DATA_HOME` pointent sous `tmp_path`, de sorte
     qu'aucun test, ni aucun sous-processus qu'il lance, ne touche au carnet réel.
     """
-    fichier = tmp_path / "carnet.txt"
+    fichier = tmp_path / "notes.json"
     monkeypatch.setenv("CARNET_FICHIER", str(fichier))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
