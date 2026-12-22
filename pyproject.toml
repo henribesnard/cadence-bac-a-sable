@@ -1,0 +1,24 @@
+[build-system]
+# setuptools 61.0.0 : configuration par `pyproject.toml` ; 64.0.0 : installation éditable (PEP 660).
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "carnet"
+version = "0.1.0"
+description = "Carnet de notes en ligne de commande"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+carnet = "carnet.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

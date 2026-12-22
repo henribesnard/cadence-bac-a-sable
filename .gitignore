@@ -1,0 +1,17 @@
+# Environnements virtuels
+.venv/
+venv/
+env/
+
+# Caches Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Construction
+*.egg-info/
+build/
+dist/
+
+# Rapports JUnit produits par la CI
+rapports-junit/
