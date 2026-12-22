@@ -1,0 +1,189 @@
+# Critique de la spécification « Carnet de notes » — version 1 (e171eca)
+# Passe de planification, branche plan/v1. Aucun plan n’est écrit à ce stade.
+# Révision : le format du plan est désormais fourni par la demande de passe et `AGENTS.md`
+# sera écrit avec le plan ; l’ancienne question Q1 et les manques correspondants sont retirés.
+# Les codes des questions restantes sont conservés pour rester stables.
+
+manques:
+  - >-
+    Modèle d'une note non défini (E2) : texte seul ou titre + corps, date de création,
+    identifiant, étiquettes, texte multiligne accepté ou non, longueur maximale.
+  - >-
+    Mode de saisie non défini (E2) : argument positionnel de `carnet ajouter`, entrée
+    standard, ou éditeur externe. « Relue à l'identique » suppose de préciser le traitement
+    des espaces de début/fin, des sauts de ligne et des caractères non ASCII.
+  - >-
+    Aucune commande de relecture n'est spécifiée (E2) : le critère « relue à l'identique »
+    exige un moyen de relire une note (`carnet lister`, `carnet afficher`…), qui n'apparaît
+    dans aucune exigence.
+  - >-
+    Stockage local non précisé (Contraintes techniques) : emplacement par défaut du fichier,
+    moyen de le surcharger (indispensable pour isoler les tests), format (JSON, JSON Lines,
+    Markdown…), encodage, comportement si le fichier est absent ou corrompu.
+  - >-
+    Sémantique de la recherche non précisée (E3) : sous-chaîne ou mot entier, sensibilité à
+    la casse et aux accents, un ou plusieurs mots, format de sortie, code de sortie quand
+    aucune note ne correspond.
+  - >-
+    Export non précisé (E4) : chemin du fichier produit (argument obligatoire, option, nom
+    par défaut), écrasement d'un fichier existant, structure du Markdown (titres, ordre des
+    notes, métadonnées), comportement avec un carnet vide.
+  - >-
+    Guide utilisateur non localisé (E5) : emplacement (README.md, docs/GUIDE.md…), langue,
+    et manière de vérifier automatiquement le critère « chaque commande avec un exemple ».
+  - >-
+    Version (E1) : valeur initiale, format (SemVer ?) et source unique (pyproject.toml lue
+    via importlib.metadata, ou constante dans le paquet) non précisés.
+  - >-
+    Comportement d'erreur transverse absent : codes de sortie, langue des messages (les
+    commandes étant en français), sortie d'erreur standard, aide `carnet --help`.
+  - >-
+    Outillage non précisé : système de construction du paquet (setuptools, hatchling…),
+    bornes de version de Python (« 3.12 » exactement ou « >= 3.12 »), contenu de l'extra
+    `dev` que la CI tente d'installer (`pip install -e ".[dev]"`).
+  - >-
+    Périmètre fonctionnel implicite : la suppression et la modification de notes ne sont
+    ni demandées ni exclues explicitement.
+
+contradictions:
+  - >-
+    E3 « Dépend de : E1 » contre le critère d'E3 « `carnet chercher` rend les notes qui
+    contiennent le mot cherché » : vérifier ce critère suppose des notes enregistrées, donc
+    soit la commande `carnet ajouter` (E2), soit le format de stockage qu'E2 définit. La
+    dépendance déclarée est incomplète : E3 dépend en pratique d'E2, ou au minimum d'un
+    module de stockage qu'il faudrait livrer avec E1.
+  - >-
+    E2 (critère « relue à l'identique ») contre la liste des exigences E1–E5 : le critère
+    présuppose une commande de lecture qu'aucune exigence ne définit ni ne place dans le
+    découpage.
+  - >-
+    E5 « Dépend de : E1 » contre son critère « le guide décrit chaque commande avec un
+    exemple » : les commandes `ajouter`, `chercher` et `exporter` sont livrées par E2, E3 et
+    E4 ; un guide terminé après E1 seule ne peut pas satisfaire le critère. E5 dépend en
+    pratique d’E2, E3 et E4 (ou doit être découpée en un squelette après E1 et un complément
+    en fin de plan).
+
+hypotheses:
+  - >-
+    Le paquet Python s'appelle `carnet`, expose la commande `carnet` via
+    `[project.scripts]` dans `pyproject.toml`, déclare `requires-python = ">=3.12"` et un
+    extra `dev` contenant pytest (cohérent avec la CI fournie).
+  - >-
+    L'interface en ligne de commande utilise `argparse` de la bibliothèque standard, sans
+    dépendance d'exécution externe (cohérent avec « aucune dépendance réseau »).
+  - >-
+    Les sous-commandes, messages et documentation sont en français ; les identifiants de
+    code sont en anglais sauf les termes métier (`carnet`, `note`, `ajouter`, `chercher`,
+    `exporter`).
+  - >-
+    Le chemin du fichier de stockage peut être surchargé par une variable d'environnement,
+    ce qui permet aux tests d'utiliser un répertoire temporaire sans toucher au carnet réel.
+  - >-
+    La CI (`.github/workflows/ci.yml`) reste inchangée : les agents n'ont pas la permission
+    `workflows` ; seuls `pyproject.toml`, le code et les tests sont livrés.
+  - >-
+    Le découpage suit l'ordre E1 → E2 → E3 → E4, E5 pouvant être menée après E1 mais
+    complétée une fois toutes les commandes connues (le guide doit décrire chaque commande).
+  - >-
+    Chaque critère d'exigence se traduit par au moins un test pytest de bout en bout
+    appelant la commande (par `subprocess` ou par la fonction `main`), compté dans
+    l'artefact `junit`.
+  - >-
+    Toutes les sessions s’exécutent en environnement `CLOUD`, sans secret ni jalon humain :
+    la spécification exclut tout service externe et toute dépendance réseau.
+
+questions:
+  - code: Q2
+    texte: >-
+      Qu'est-ce qu'une note, et comment la relit-on pour satisfaire le critère d'E2
+      (« relue à l'identique ») ?
+    bloquante: true
+    options:
+      - >-
+        Texte libre seul, saisi en argument (`carnet ajouter "texte"`), avec une commande
+        `carnet lister` ajoutée à E2 pour relire : périmètre minimal, une commande de plus
+        à documenter dans E5.
+      - >-
+        Texte libre avec date de création et identifiant, relu par `carnet lister` :
+        export et recherche plus riches, format de stockage plus engageant et tests
+        dépendant de l'horloge.
+      - >-
+        Texte libre seul, sans nouvelle commande : la relecture passe par `carnet chercher`
+        ou par la lecture du fichier de stockage : aucune commande ajoutée, mais E2 devient
+        dépendant d'E3 ou du format interne.
+    recommandation: >-
+      Option 1 : texte libre seul (UTF-8, multiligne via l'entrée standard si l'argument est
+      absent) et commande `carnet lister` intégrée à E2 ; c'est le plus petit périmètre qui
+      rend le critère vérifiable.
+  - code: Q3
+    texte: >-
+      Où et sous quel format les notes sont-elles stockées, et comment surcharger
+      l'emplacement ?
+    bloquante: false
+    hypothese: >-
+      À défaut, un fichier JSON UTF-8 `notes.json` dans `$XDG_DATA_HOME/carnet/`
+      (repli `~/.local/share/carnet/`), surchargeable par la variable d'environnement
+      `CARNET_FICHIER` ; fichier absent = carnet vide ; fichier illisible = message d'erreur
+      et code de sortie non nul, sans écraser le fichier.
+  - code: Q4
+    texte: >-
+      Quelle est la sémantique de `carnet chercher` (sous-chaîne ou mot entier, casse,
+      accents, plusieurs mots) ?
+    bloquante: false
+    hypothese: >-
+      À défaut, un seul terme obligatoire, recherché comme sous-chaîne insensible à la casse
+      (`str.casefold`), sans normalisation des accents ; les notes trouvées sont affichées
+      dans l'ordre de saisie ; aucun résultat = sortie vide et code de sortie 0.
+  - code: Q5
+    texte: >-
+      Où `carnet exporter` écrit-il le fichier Markdown et quelle structure doit-il avoir ?
+    bloquante: false
+    hypothese: >-
+      À défaut, `carnet exporter CHEMIN` avec chemin obligatoire, écrasement du fichier
+      existant, un titre de niveau 1 « Carnet de notes » puis une section par note dans
+      l'ordre de saisie ; un carnet vide produit le seul titre.
+  - code: Q6
+    texte: >-
+      Où se trouve le guide utilisateur (E5) et comment son critère est-il vérifié ?
+    bloquante: false
+    hypothese: >-
+      À défaut, `docs/GUIDE.md` en français, référencé depuis `README.md`, avec une section
+      et un bloc d'exemple par sous-commande ; un test pytest vérifie que chaque sous-commande
+      déclarée par l'analyseur d'arguments figure dans le guide avec un exemple
+      `carnet <commande>`.
+  - code: Q7
+    texte: >-
+      Quelle version initiale afficher (E1) et d'où vient-elle ?
+    bloquante: false
+    hypothese: >-
+      À défaut, `0.1.0` (SemVer), déclarée une seule fois dans `pyproject.toml` et lue via
+      `importlib.metadata.version("carnet")` ; `carnet --version` affiche « carnet 0.1.0 ».
+  - code: Q8
+    texte: >-
+      Quelles conventions d'erreur adopter (langue des messages, codes de sortie) ?
+    bloquante: false
+    hypothese: >-
+      À défaut, messages en français sur la sortie d'erreur, code 0 en cas de succès, 1 pour
+      une erreur d'exécution (fichier illisible…), 2 pour un usage incorrect (comportement
+      par défaut d'argparse).
+  - code: Q9
+    texte: >-
+      La suppression et la modification de notes font-elles partie du périmètre ?
+    bloquante: false
+    hypothese: >-
+      À défaut, non : elles sont hors périmètre de la version 1 et ne seront proposées qu'en
+      suites.
+  - code: Q10
+    texte: >-
+      La dépendance d'E3 doit-elle être corrigée en « E1, E2 » (voir contradictions) ?
+    bloquante: false
+    hypothese: >-
+      À défaut, E3 est planifiée après E2 et ses tests créent les notes avec
+      `carnet ajouter` ; la spécification n'est pas modifiée par le planificateur.
+  - code: Q11
+    texte: >-
+      La dépendance d'E5 doit-elle être corrigée en « E2, E3, E4 » (voir contradictions) ?
+    bloquante: false
+    hypothese: >-
+      À défaut, E5 est planifiée en dernière session, après E2, E3 et E4, pour que le guide
+      couvre toutes les commandes ; la spécification n'est pas modifiée par le planificateur.

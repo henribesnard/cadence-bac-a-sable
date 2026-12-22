@@ -1,0 +1,18 @@
+projet: Carnet de notes
+phases:
+  - code: "A"
+    titre: Socle
+    objectif: le paquet `carnet` s'installe, la commande `carnet --version` répond et la CI compte ses tests.
+  - code: "B"
+    titre: Commandes du carnet
+    objectif: saisie, relecture, recherche et export des notes dans un fichier local.
+  - code: "C"
+    titre: Documentation
+    objectif: un guide utilisateur décrit chaque commande avec un exemple vérifié par un test.
+suites:
+  - Suppression et modification de notes (hors version 1, hypothèse Q9 de la critique).
+  - Saisie d'une note par l'entrée standard quand l'argument est absent (écartée par la décision Q2, option A).
+  - Recherche à plusieurs termes, par mot entier ou insensible aux accents (hypothèse Q4).
+  - Date de création et identifiant des notes (option B de Q2, non retenue).
+  - Ajout du lint et du typage à la CI ; c'est au porteur de modifier `.github/workflows/ci.yml`.
+  - Mise à jour de la spécification pour corriger les dépendances d'E3 (E1, E2) et d'E5 (E2, E3, E4), voir Q10 et Q11.
