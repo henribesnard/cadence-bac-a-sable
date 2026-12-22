@@ -1,42 +1,43 @@
-# Rapport — Session 01 — Socle du paquet carnet et commande --version (passe n° 2)
+# Rapport — Session 01 — Socle du paquet carnet et commande --version (passe n° 3)
 
 ## État à la fin de la session
 
-terminée
+bloquée
 
 ## Ce qui a été fait
 
-- Reprise de la branche `session/01-socle-du-paquet-carnet-et-commande-versi` telle que la passe n° 1 l'a laissée (commits `f4b3e40`, `1f24e01`, `957f20b`, `0a2abf8`) et relecture de chaque livrable par rapport à `sessions/01-socle.md` : `pyproject.toml`, `.gitignore`, `src/carnet/__init__.py`, `src/carnet/__main__.py`, `src/carnet/cli.py`, `tests/conftest.py`, `tests/test_version.py`. Aucun défaut trouvé, donc aucun changement de code dans cette passe.
-- Contrôle de la CI de la PR #3 sur le commit de tête `0a2abf8` par l'API publique de GitHub : job `tests` (exécution 51101593752) en succès, avec les étapes « Installation », « Tests » et « Rapports JUnit » toutes en succès, et l'artefact `junit` publié (identifiant 17565717177, 522 octets, non expiré).
-- Ajout de ce rapport sous le nom fixé par l'ordre de passe. Le rapport de session `rapports/01-socle.md`, exigé par le critère 7 et par la recette, reste en place.
+- Lecture de `AGENTS.md`, du fichier de session (`sessions/01-socle.md`, le seul que contient le plan) et de la décision du porteur `decisions/2026-12-22-aucun-modele-disponible-pour-la-passe-de-developpement-de-la.md`. Ce fichier n'existe pas sur la branche de session. Il a été lu sur `origin/main` (commit `1283f21`).
+- Application de cette décision (RG-11) : **option C, « Laisser la session bloquée »**. La passe ne modifie donc aucun code, aucun test et aucun fichier déclaré par la session. Le seul changement est ce rapport.
+- L'état des livrables n'a pas changé depuis la passe n° 2 (commits `f4b3e40`, `1f24e01`, `957f20b`, `0a2abf8`, `0aa3302`). Le tableau ci-dessous reprend les preuves déjà relevées et indique ce qui a pu être revérifié dans cette passe.
 
 ## Critères d'acceptation
 
 | Critère | Atteint | Preuve (commande, test, résultat) |
 | --- | --- | --- |
-| 1 | oui | CI de la PR #3 sur `0a2abf8` (setup-python 3.12) : étape « Installation » (`python -m pip install -e ".[dev]"`) en succès, puis l'étape « Tests » lance `python -m pytest`. |
-| 2 | oui | `test_commande_carnet_version`, `test_module_carnet_version`, `test_main_version` : sortie exacte `carnet 0.1.0\n`, code 0 ; étape « Tests » verte. |
-| 3 | oui | `grep -rn "0\.1\.0" pyproject.toml src/` renvoie une seule ligne, `pyproject.toml:8:version = "0.1.0"` ; `cli.py` lit la version avec `from importlib.metadata import version` ; le test `test_version_ecrite_une_seule_fois_dans_pyproject` vérifie les deux. |
-| 4 | oui | `test_main_usage_incorrect`, `test_commande_carnet_usage_incorrect` (`[]` et `["inconnue"]` → code 2, usage sur la sortie d'erreur) ; `test_main_aide`, `test_commande_carnet_aide` → code 0. |
-| 5 | oui | `build_parser()` et `main(argv=None) -> int` dans `src/carnet/cli.py` ; tests `test_build_parser_renvoie_un_analyseur_argparse`, `test_main_renvoie_un_code_entier_quand_une_commande_aboutit`. |
-| 6 | oui | 14 tests écrits (≥ 3) ; job `tests` vert sur `0a2abf8`, artefact `junit` publié (17565717177). |
-| 7 | oui | `rapports/01-socle.md` poussé (commit `0a2abf8`), titres de `rapports/MODELE.md`. |
+| 1 | oui (preuve de la passe n° 2) | Étape « Installation » de la CI de la PR #3 sur `0a2abf8` en succès. Rien n'a été revérifié dans cette passe (pas de Python dans l'environnement). |
+| 2 | oui (preuve de la passe n° 2) | Tests `test_commande_carnet_version`, `test_module_carnet_version` et `test_main_version` ; étape « Tests » de la CI verte sur `0a2abf8`. |
+| 3 | oui | Relu dans cette passe : `src/carnet/cli.py` lit la version par `from importlib.metadata import version` et ne contient pas la chaîne `0.1.0`. |
+| 4 | oui (preuve de la passe n° 2) | Tests `test_main_usage_incorrect`, `test_commande_carnet_usage_incorrect`, `test_main_aide` et `test_commande_carnet_aide`. |
+| 5 | oui | Relu dans cette passe : `build_parser()` et `main(argv: list[str] \| None = None) -> int` sont présents dans `src/carnet/cli.py`. |
+| 6 | oui (preuve de la passe n° 2) | Job `tests` vert sur `0a2abf8`, artefact `junit` publié. Le nombre de tests dans l'artefact n'a pas été observé. |
+| 7 | oui | `rapports/01-socle.md` présent sur la branche (commit `0a2abf8`). |
 
 ## Écarts par rapport au prompt de session
 
-- L'ordre de passe désigne `sessions/01-socle-du-paquet-carnet-et-commande-versi.md` et `rapports/01-socle-du-paquet-carnet-et-commande-versi.md`. Le plan ne contient que `sessions/01-socle.md`, dont le critère 7 et la recette (ligne 10) exigent `rapports/01-socle.md`. Les deux rapports existent donc : `rapports/01-socle.md` pour le critère 7, ce fichier pour l'orchestrateur. La vérification de périmètre de la recette (ligne 11) verra ce fichier en plus des fichiers déclarés.
+- L'ordre de passe demande de « réaliser les livrables ». La décision du porteur, qui prime (RG-11), demande de laisser la session bloquée. La passe s'arrête donc au rapport.
+- Comme dans la passe n° 2, l'ordre désigne `sessions/01-socle-du-paquet-carnet-et-commande-versi.md`, qui n'existe pas. Le plan ne contient que `sessions/01-socle.md`.
 
 ## Non vérifié / hypothèses
 
-- Il n'y a toujours aucun interpréteur Python dans l'environnement de la passe. La suite de tests n'a donc pas été lancée localement : les résultats viennent uniquement de la CI.
-- Le journal du job et le contenu de l'artefact `junit` restent illisibles : le proxy refuse le stockage des journaux et des artefacts (réponse 403). Le nombre exact de tests comptés n'a pas été observé. La taille de l'artefact (522 octets compressés) correspond à un rapport qui contient plusieurs cas de test, mais ce n'est qu'une déduction. Parce que la CI tolère le code 5 de pytest (aucun test collecté), un job vert ne prouve pas à lui seul qu'au moins un test a été exécuté.
-- On ne peut pas savoir non plus si l'étape « Installation » s'est repliée sur `pip install -e .` (repli prévu par la CI). Ce repli n'aurait de toute façon aucun effet sur pytest, que la CI installe explicitement.
+- Aucun interpréteur Python dans l'environnement : `pip install`, `carnet --version` et `pytest` n'ont pas été relancés dans cette passe.
+- Le nombre exact de tests dans l'artefact `junit` n'a jamais été observé directement : le contenu de l'artefact était illisible pendant la passe n° 2.
+- Le résultat de la CI sur le commit de tête de cette passe n'a pas été consulté : pas de CLI `gh` ni de jeton d'API.
 
 ## Problèmes rencontrés
 
-- Environnement sans Python et sans accès aux journaux de CI (voir ci-dessus).
-- La CLI `gh` est absente et l'environnement n'expose aucun jeton d'API. La publication du compte rendu en commentaire de la PR dépend de cet accès.
+- La décision du porteur bloque la session, alors que l'orchestrateur a quand même lancé une passe n° 3.
+- Sans `gh` ni jeton d'API, le compte rendu ne peut pas être publié en commentaire de la PR #3.
 
 ## Prochaine étape
 
-Recette de la session 01 (`sessions/01-socle.recette.md`), puis session 02 (saisie des notes).
+Le porteur décide de lever ou non le blocage de la session 01. Les livrables sont déjà sur la branche. Une fois le blocage levé, la suite logique est la recette (`sessions/01-socle.recette.md`).
