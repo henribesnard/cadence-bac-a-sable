@@ -2,11 +2,12 @@
 
 ## État à la fin de la session
 
-bloquée (passe n° 1). Les livrables sont terminés et poussés sur la branche
-`session/05-guide-utilisateur-du-carnet`. La pull request n'a pas pu être ouverte : le
-conteneur n'a ni `gh` ni jeton d'API GitHub (`GET /user` renvoie 403), seule la poussée
-git fonctionne. La CI ne se déclenche que sur `pull_request`, donc aucun check-run n'existe
-encore pour les commits de la passe : la partie « CI verte » du critère 6 n'est pas vérifiée.
+terminée (passe n° 2). La passe 1 avait livré le guide, ses tests et le README, mais elle
+était bloquée : elle n'avait pas d'accès à l'API GitHub pour ouvrir la pull request. La
+décision du porteur (option B, `decisions/2026-12-22-le-conteneur-n-a-ni-gh-ni-jeton-d-api-github-get-user-403-la.md`)
+donne cet accès à la passe 2. La passe 2 n'a pas modifié les livrables. Elle a relancé la
+suite de tests, ouvert la pull request en brouillon n° 8 (`[S-05] Guide utilisateur du
+carnet`), lu le résultat de la CI et mis ce rapport à jour.
 
 ## Ce qui a été fait
 
@@ -54,7 +55,7 @@ encore pour les commits de la passe : la partie « CI verte » du critère 6 n'e
 | 3 | oui | `test_le_guide_decrit_installation_stockage_et_codes_de_sortie` (`python -m pip install -e .`, `CARNET_FICHIER`, `XDG_DATA_HOME`, `~/.local/share/carnet/notes.json`, lignes 0, 1 et 2 du tableau, section « Fichier de notes illisible »). |
 | 4 | oui | `test_les_exemples_du_guide_renvoient_le_code_et_la_sortie_indiques` : 18 commandes rejouées dans `tmp_path` avec `CARNET_FICHIER` défini, codes 0, 1 et 2 couverts (`test_le_guide_contient_des_exemples_pour_chaque_commande`). Contrôles à la main : retirer `# code de sortie : 1` d'un exemple, ou changer une sortie attendue, fait échouer le test. |
 | 5 | oui | `test_le_readme_renvoie_vers_le_guide_par_un_lien_relatif` ; `README.md`. |
-| 6 | non (en partie) | En local (Python 3.12.16, environnement virtuel, `pip install -e ".[dev]"`) : `python -m pytest --junitxml=…` donne `167 passed`, aucun test ignoré. Ce rapport est poussé. **CI non vérifiée** : aucune PR ouverte, donc aucun check-run (`/commits/fd11679/check-runs` : `total_count` 0). |
+| 6 | oui | En local (Python 3.12.16, environnement virtuel, `pip install -e ".[dev]"`) : `python -m pytest --junitxml=…` donne `167 passed`, aucun test ignoré. CI de la PR n° 8 : check-run `tests` à l'état `completed` / `success` sur `47fa192` (`GET /repos/…/commits/47fa192/check-runs`). Ce rapport est poussé. L'artefact `junit` n'a pas pu être consulté (domaine des artefacts non joignable) ; le job qui le publie est vert. |
 
 ## Écarts par rapport au prompt de session
 
@@ -66,8 +67,9 @@ encore pour les commits de la passe : la partie « CI verte » du critère 6 n'e
 
 ## Non vérifié / hypothèses
 
-- CI verte et présence de l'artefact `junit` pour les commits de la passe : non vérifiées,
-  faute de PR (voir l'état).
+- Présence de l'artefact `junit` : non vérifiée directement. Les artefacts de la CI sont sur
+  un domaine non joignable depuis le conteneur ; seul l'état du check-run `tests` (vert) a
+  été lu.
 - La lecture des sous-commandes passe par `parser._actions` et `argparse._SubParsersAction`,
   des noms internes d'`argparse` (soulignés). C'est un usage courant, mais l'interface n'est
   pas publique.
@@ -78,17 +80,17 @@ encore pour les commits de la passe : la partie « CI verte » du critère 6 n'e
 
 ## Problèmes rencontrés
 
-- Pas d'outil `gh` ni de jeton d'API GitHub dans le conteneur : impossible d'ouvrir la PR en
-  brouillon et d'y poster le compte rendu. Besoin déclaré dans le compte rendu
-  (`SECRET_OU_ACCES`).
+- Passe 1 : pas d'outil `gh` ni de jeton d'API GitHub, donc pas de PR. Besoin déclaré, puis
+  tranché par le porteur (option B).
+- Passe 2 : `gh` reste absent et `GET /user` renvoie toujours 403. C'est attendu pour un
+  jeton d'intégration. Les appels à l'API du dépôt fonctionnent : la PR a été créée par
+  `POST /repos/…/pulls` et la CI lue par `GET /repos/…/commits/…/check-runs`.
 - Les tests de bout en bout exigent que la commande `carnet` soit dans le `PATH`
   (environnement virtuel activé), comme pour les sessions précédentes.
 
 ## Prochaine étape
 
-Ouvrir la PR en brouillon `[S-05] Guide utilisateur du carnet` depuis
-`session/05-guide-utilisateur-du-carnet`, vérifier que la CI est verte avec l'artefact
-`junit`, puis passer à la recette `sessions/05-guide-utilisateur.recette.md`.
+Passer à la recette `sessions/05-guide-utilisateur.recette.md` sur la PR n° 8.
 
 Suites proposées (hors périmètre) :
 
