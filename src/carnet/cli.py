@@ -7,8 +7,10 @@ Codes de sortie : 0 en cas de succès, 1 pour une erreur d'exécution,
 import argparse
 import sys
 from importlib.metadata import version
+from pathlib import Path
 
 from carnet import storage
+from carnet.export import render_markdown
 from carnet.search import search_notes
 
 
@@ -64,6 +66,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     chercher.add_argument("terme", help="terme cherché (non vide)")
     chercher.set_defaults(func=run_chercher, parser=chercher)
+
+    exporter = commandes.add_parser(
+        "exporter",
+        help="écrit toutes les notes dans un fichier Markdown",
+        description=(
+            "Écrit toutes les notes, dans l'ordre de saisie, dans un fichier "
+            "Markdown encodé en UTF-8. Un fichier existant est écrasé ; le dossier "
+            "parent doit exister."
+        ),
+    )
+    exporter.add_argument("chemin", help="chemin du fichier Markdown à écrire")
+    exporter.set_defaults(func=run_exporter, parser=exporter)
     return parser
 
 
@@ -116,6 +130,43 @@ def run_chercher(args: argparse.Namespace) -> int:
         return report_error(str(erreur))
     for texte in search_notes(textes, args.terme):
         sys.stdout.write(texte + "\n")
+    return 0
+
+
+def run_exporter(args: argparse.Namespace) -> int:
+    """Sous-commande `exporter` : écrit le carnet en Markdown dans `chemin`.
+
+    Le carnet est lu et le document encodé avant toute écriture : en cas
+    d'erreur, aucun fichier n'est créé. Aucun dossier n'est créé.
+    """
+    if not args.chemin:
+        args.parser.print_usage(sys.stderr)
+        print(
+            "carnet exporter : erreur : le chemin du fichier ne peut pas être vide",
+            file=sys.stderr,
+        )
+        return 2
+    chemin = Path(args.chemin)
+    try:
+        textes = storage.load_notes()
+    except storage.StorageError as erreur:
+        return report_error(str(erreur))
+    try:
+        contenu = render_markdown(textes).encode(storage.ENCODING)
+    except UnicodeEncodeError:
+        return report_error("une note contient des caractères non encodables en UTF-8")
+    if not chemin.parent.is_dir():
+        return report_error(
+            f"le dossier « {chemin.parent} » n'existe pas ou n'est pas un dossier ; "
+            f"impossible d'écrire « {args.chemin} »"
+        )
+    try:
+        chemin.write_bytes(contenu)
+    except OSError as erreur:
+        return report_error(
+            f"impossible d'écrire le fichier « {args.chemin} » : {erreur.strerror or erreur}"
+        )
+    print(f"Notes exportées dans {args.chemin}.")
     return 0
 
 
