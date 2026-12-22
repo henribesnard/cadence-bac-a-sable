@@ -9,6 +9,7 @@ import sys
 from importlib.metadata import version
 
 from carnet import storage
+from carnet.search import search_notes
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -51,6 +52,18 @@ def build_parser() -> argparse.ArgumentParser:
         description="Affiche toutes les notes, dans l'ordre de saisie, une par ligne.",
     )
     lister.set_defaults(func=run_lister, parser=lister)
+
+    chercher = commandes.add_parser(
+        "chercher",
+        help="affiche les notes qui contiennent un terme",
+        description=(
+            "Affiche, dans l'ordre de saisie, les notes qui contiennent le terme "
+            "comme sous-chaîne, sans tenir compte de la casse. Les accents ne sont "
+            "pas normalisés."
+        ),
+    )
+    chercher.add_argument("terme", help="terme cherché (non vide)")
+    chercher.set_defaults(func=run_chercher, parser=chercher)
     return parser
 
 
@@ -84,6 +97,24 @@ def run_lister(args: argparse.Namespace) -> int:
     except storage.StorageError as erreur:
         return report_error(str(erreur))
     for texte in textes:
+        sys.stdout.write(texte + "\n")
+    return 0
+
+
+def run_chercher(args: argparse.Namespace) -> int:
+    """Sous-commande `chercher` : écrit les notes trouvées, comme `lister`."""
+    if not args.terme.strip():
+        args.parser.print_usage(sys.stderr)
+        print(
+            "carnet chercher : erreur : le terme cherché ne peut pas être vide",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        textes = storage.load_notes()
+    except storage.StorageError as erreur:
+        return report_error(str(erreur))
+    for texte in search_notes(textes, args.terme):
         sys.stdout.write(texte + "\n")
     return 0
 
