@@ -1,7 +1,7 @@
 # Guide utilisateur du carnet
 
 `carnet` est un carnet de notes en ligne de commande. Il enregistre des notes de texte,
-les affiche, les cherche et les exporte en Markdown. Il fonctionne hors ligne et
+les affiche, les supprime, les cherche et les exporte en Markdown. Il fonctionne hors ligne et
 n'utilise que la bibliothèque standard de Python.
 
 ## Lire les exemples
@@ -45,9 +45,10 @@ cet ordre :
 Le fichier n'existe pas tant qu'aucune note n'a été ajoutée : un fichier absent vaut un
 carnet vide. La première commande `carnet ajouter` le crée, avec ses dossiers parents.
 
-À côté du carnet, `carnet ajouter` crée aussi un fichier de verrou caché, du même nom
-précédé d'un point et suivi de `.lock` (`.notes.json.lock` pour `notes.json`). Il sert à
-ce que plusieurs `carnet ajouter` lancés en même temps enregistrent toutes leurs notes :
+À côté du carnet, `carnet ajouter` et `carnet supprimer` créent aussi un fichier de
+verrou caché, du même nom précédé d'un point et suivi de `.lock` (`.notes.json.lock` pour
+`notes.json`). Il sert à ce que plusieurs `carnet ajouter` ou `carnet supprimer` lancés en
+même temps ne perdent aucune modification :
 chacun attend son tour, **10 secondes au plus**. Au-delà, la commande renvoie le code 1
 avec un message d'erreur et le carnet n'est pas modifié ; il suffit de la relancer. Ce
 fichier vide n'est jamais supprimé par le carnet et ne doit pas l'être pendant qu'une
@@ -62,7 +63,7 @@ devant elle. Un chemin relatif part du répertoire courant :
 CARNET_FICHIER=travail.json carnet ajouter "Préparer la réunion de lundi"
 # Note ajoutée.
 CARNET_FICHIER=travail.json carnet lister
-# Préparer la réunion de lundi
+# 1. Préparer la réunion de lundi
 ```
 
 Pour changer de carnet pendant toute la session du terminal, exportez la variable :
@@ -85,7 +86,7 @@ carnet --version
 # carnet …
 ```
 
-La sortie a la forme `carnet X.Y.Z`, par exemple `carnet 0.1.0`.
+La sortie a la forme `carnet X.Y.Z`, par exemple `carnet 0.2.0`.
 
 ## `carnet ajouter` — ajouter une note
 
@@ -106,13 +107,16 @@ Un texte vide, ou fait seulement d'espaces, est refusé avec le code 2 (voir
 
 ## `carnet lister` — afficher les notes
 
-`carnet lister` affiche toutes les notes, dans l'ordre de saisie, une par ligne.
+`carnet lister` affiche toutes les notes, dans l'ordre de saisie, chacune précédée de son
+numéro, d'un point et d'une espace. Le numéro est la position de la note dans l'ordre de
+saisie, à partir de 1 ; c'est lui qu'attend [`carnet supprimer`](#carnet-supprimer--supprimer-une-note).
+Une note sur plusieurs lignes n'a le numéro que sur sa première ligne.
 
 ```bash
 carnet lister
-# Acheter du pain
-# Appeler Camille à 18 h
-# Réserver le café de jeudi
+# 1. Acheter du pain
+# 2. Appeler Camille à 18 h
+# 3. Réserver le café de jeudi
 ```
 
 Si le carnet est vide, la commande n'affiche rien et se termine avec le code 0 :
@@ -121,10 +125,44 @@ Si le carnet est vide, la commande n'affiche rien et se termine avec le code 0 :
 CARNET_FICHIER=vide.json carnet lister
 ```
 
+## `carnet supprimer` — supprimer une note
+
+`carnet supprimer NUMÉRO` supprime la note qui porte ce numéro dans `carnet lister`, sans
+demander de confirmation. Les autres notes ne changent pas, mais celles qui suivaient la
+note supprimée avancent d'un rang : relancez `carnet lister` avant une nouvelle
+suppression.
+
+```bash
+carnet ajouter "Note à jeter"
+# Note ajoutée.
+carnet lister
+# 1. Acheter du pain
+# 2. Appeler Camille à 18 h
+# 3. Réserver le café de jeudi
+# 4. Note à jeter
+carnet supprimer 4
+# Note 4 supprimée.
+carnet lister
+# 1. Acheter du pain
+# 2. Appeler Camille à 18 h
+# 3. Réserver le café de jeudi
+```
+
+Un numéro qui ne désigne aucune note (`0`, ou plus grand que le nombre de notes) est
+refusé avec le code 1 : rien n'est modifié, et un carnet absent n'est pas créé.
+
+```bash
+carnet supprimer 7  # code de sortie : 1
+# carnet : erreur : aucune note numéro 7 : le carnet contient 3 notes, numérotées de 1 à 3 ; rien n'a été modifié
+```
+
+Un argument manquant ou qui n'est pas un entier positif (`abc`, `1.5`, `-1`) est un usage
+incorrect : code 2, carnet inchangé.
+
 ## `carnet chercher` — chercher des notes
 
-`carnet chercher TERME` affiche, dans l'ordre de saisie, les notes qui contiennent le
-terme. La casse est ignorée (« PAIN » trouve « pain ») mais les accents comptent :
+`carnet chercher TERME` affiche, dans l'ordre de saisie, le texte des notes qui
+contiennent le terme, sans numéro. La casse est ignorée (« PAIN » trouve « pain ») mais les accents comptent :
 « cafe » ne trouve pas « café ».
 
 ```bash
@@ -189,7 +227,7 @@ avec `..`, lien symbolique ou lien physique), et même si le carnet n'existe pas
 CARNET_FICHIER=travail.json carnet exporter travail.json  # code de sortie : 1
 # carnet : erreur : « travail.json » est le fichier du carnet ; export refusé pour ne pas écraser les notes
 CARNET_FICHIER=travail.json carnet lister
-# Préparer la réunion de lundi
+# 1. Préparer la réunion de lundi
 ```
 
 ## Codes de sortie
@@ -197,8 +235,8 @@ CARNET_FICHIER=travail.json carnet lister
 | Code | Signification |
 | --- | --- |
 | 0 | Succès. |
-| 1 | Erreur d'exécution : fichier de notes illisible, fichier d'export impossible à écrire, export vers le fichier du carnet. |
-| 2 | Usage incorrect : commande ou argument manquant, texte ou terme vide. |
+| 1 | Erreur d'exécution : fichier de notes illisible, fichier d'export impossible à écrire, export vers le fichier du carnet, numéro de note inexistant pour `carnet supprimer`. |
+| 2 | Usage incorrect : commande ou argument manquant, texte ou terme vide, numéro de note qui n'est pas un entier positif. |
 
 Les messages d'erreur sont écrits sur la sortie d'erreur. Les messages d'usage
 incorrect produits par la bibliothèque `argparse` de Python restent en anglais.
@@ -215,6 +253,9 @@ carnet ajouter ""  # code de sortie : 2
 carnet chercher "   "  # code de sortie : 2
 # usage: carnet chercher [-h] terme
 # carnet chercher : erreur : le terme cherché ne peut pas être vide
+carnet supprimer abc  # code de sortie : 2
+# usage: carnet supprimer [-h] numero
+# carnet supprimer: error: argument numero: numéro de note invalide : « abc » (entier positif attendu)
 ```
 
 Exemple d'erreur d'exécution (code 1) : le dossier de destination de l'export n'existe
@@ -229,11 +270,11 @@ carnet exporter archives/notes.md  # code de sortie : 1
 
 Si le fichier de notes ne peut pas être lu (droits insuffisants, chemin qui désigne un
 dossier), n'est pas encodé en UTF-8, n'est pas un JSON valide ou n'a pas la structure
-attendue, chaque commande qui lit le carnet (`ajouter`, `lister`, `chercher`,
-`exporter`) s'arrête avec un message sur la sortie d'erreur et le code 1.
+attendue, chaque commande qui lit le carnet (`ajouter`, `lister`, `supprimer`,
+`chercher`, `exporter`) s'arrête avec un message sur la sortie d'erreur et le code 1.
 
-Le fichier n'est jamais modifié dans ce cas : `carnet ajouter` refuse d'écrire plutôt que
-d'écraser des notes qu'il ne sait pas lire. Corrigez ou déplacez le fichier, puis
+Le fichier n'est jamais modifié dans ce cas : `carnet ajouter` et `carnet supprimer`
+refusent d'écrire plutôt que d'écraser des notes qu'ils ne savent pas lire. Corrigez ou déplacez le fichier, puis
 recommencez.
 
 Par exemple, en désignant comme carnet l'export Markdown créé plus haut :
@@ -242,5 +283,7 @@ Par exemple, en désignant comme carnet l'export Markdown créé plus haut :
 CARNET_FICHIER=notes.md carnet lister  # code de sortie : 1
 # carnet : erreur : le carnet « notes.md » n'est pas un JSON valide (ligne 1, colonne 1)
 CARNET_FICHIER=notes.md carnet ajouter "Une note de plus"  # code de sortie : 1
+# carnet : erreur : le carnet « notes.md » n'est pas un JSON valide (ligne 1, colonne 1)
+CARNET_FICHIER=notes.md carnet supprimer 1  # code de sortie : 1
 # carnet : erreur : le carnet « notes.md » n'est pas un JSON valide (ligne 1, colonne 1)
 ```
