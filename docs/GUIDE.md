@@ -159,12 +159,24 @@ Réserver le café de jeudi
 
 Un carnet vide donne un fichier qui ne contient que le titre `# Carnet de notes`.
 
+L'export vers le fichier du carnet lui-même est refusé avec le code 1, pour ne pas
+remplacer les notes par le Markdown : le carnet reste intact et aucun fichier n'est écrit
+ni créé. Le refus vaut quelle que soit la façon de désigner le carnet (chemin relatif,
+avec `..`, lien symbolique ou lien physique), et même si le carnet n'existe pas encore.
+
+```bash
+CARNET_FICHIER=travail.json carnet exporter travail.json  # code de sortie : 1
+# carnet : erreur : « travail.json » est le fichier du carnet ; export refusé pour ne pas écraser les notes
+CARNET_FICHIER=travail.json carnet lister
+# Préparer la réunion de lundi
+```
+
 ## Codes de sortie
 
 | Code | Signification |
 | --- | --- |
 | 0 | Succès. |
-| 1 | Erreur d'exécution : fichier de notes illisible, fichier d'export impossible à écrire. |
+| 1 | Erreur d'exécution : fichier de notes illisible, fichier d'export impossible à écrire, export vers le fichier du carnet. |
 | 2 | Usage incorrect : commande ou argument manquant, texte ou terme vide. |
 
 Les messages d'erreur sont écrits sur la sortie d'erreur. Les messages d'usage

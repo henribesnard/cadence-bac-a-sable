@@ -5,6 +5,7 @@ Codes de sortie : 0 en cas de succès, 1 pour une erreur d'exécution,
 """
 
 import argparse
+import os
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -87,6 +88,33 @@ def report_error(message: str) -> int:
     return 1
 
 
+def _resolved(chemin: Path) -> Path:
+    """Chemin absolu, liens symboliques suivis et `..` normalisés.
+
+    En cas de boucle de liens, se rabat sur le chemin absolu normalisé.
+    """
+    try:
+        return chemin.resolve()
+    except (OSError, RuntimeError):
+        return Path(os.path.abspath(chemin))
+
+
+def is_notes_file(chemin: Path) -> bool:
+    """Indique si `chemin` désigne le fichier du carnet (`storage.notes_path()`).
+
+    Vrai si les deux chemins résolus sont égaux (même si le carnet n'existe pas
+    encore), ou si les deux fichiers existent et sont le même fichier (lien
+    physique).
+    """
+    carnet = storage.notes_path()
+    if _resolved(chemin) == _resolved(carnet):
+        return True
+    try:
+        return os.path.samefile(chemin, carnet)
+    except OSError:
+        return False
+
+
 def run_ajouter(args: argparse.Namespace) -> int:
     """Sous-commande `ajouter` : enregistre le texte reçu, sans le modifier."""
     if not args.texte.strip():
@@ -136,8 +164,9 @@ def run_chercher(args: argparse.Namespace) -> int:
 def run_exporter(args: argparse.Namespace) -> int:
     """Sous-commande `exporter` : écrit le carnet en Markdown dans `chemin`.
 
-    Le carnet est lu et le document encodé avant toute écriture : en cas
-    d'erreur, aucun fichier n'est créé. Aucun dossier n'est créé.
+    L'export vers le fichier du carnet lui-même est refusé (code 1). Le carnet
+    est lu et le document encodé avant toute écriture : en cas d'erreur, aucun
+    fichier n'est créé. Aucun dossier n'est créé.
     """
     if not args.chemin:
         args.parser.print_usage(sys.stderr)
@@ -147,6 +176,11 @@ def run_exporter(args: argparse.Namespace) -> int:
         )
         return 2
     chemin = Path(args.chemin)
+    if is_notes_file(chemin):
+        return report_error(
+            f"« {args.chemin} » est le fichier du carnet ; "
+            "export refusé pour ne pas écraser les notes"
+        )
     try:
         textes = storage.load_notes()
     except storage.StorageError as erreur:
