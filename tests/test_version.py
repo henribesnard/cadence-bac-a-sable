@@ -13,7 +13,7 @@ import pytest
 from carnet.cli import build_parser, main
 
 RACINE = Path(__file__).resolve().parent.parent
-VERSION_ATTENDUE = "0.1.0"
+VERSION_ATTENDUE = "0.2.0"
 SORTIE_VERSION = f"carnet {VERSION_ATTENDUE}\n"
 
 
