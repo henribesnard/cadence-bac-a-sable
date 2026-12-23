@@ -11,7 +11,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from carnet import storage
-from carnet.export import render_markdown
+from carnet.export import NotRegularFileError, render_markdown, write_atomically
 from carnet.search import search_notes
 
 
@@ -73,8 +73,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="écrit toutes les notes dans un fichier Markdown",
         description=(
             "Écrit toutes les notes, dans l'ordre de saisie, dans un fichier "
-            "Markdown encodé en UTF-8. Un fichier existant est écrasé ; le dossier "
-            "parent doit exister."
+            "Markdown encodé en UTF-8. Un fichier existant est remplacé "
+            "entièrement, ou laissé intact en cas d'erreur ; le dossier parent "
+            "doit exister."
         ),
     )
     exporter.add_argument("chemin", help="chemin du fichier Markdown à écrire")
@@ -165,8 +166,10 @@ def run_exporter(args: argparse.Namespace) -> int:
     """Sous-commande `exporter` : écrit le carnet en Markdown dans `chemin`.
 
     L'export vers le fichier du carnet lui-même est refusé (code 1). Le carnet
-    est lu et le document encodé avant toute écriture : en cas d'erreur, aucun
-    fichier n'est créé. Aucun dossier n'est créé.
+    est lu et le document encodé avant toute écriture. L'écriture est atomique
+    (`write_atomically`) : en cas d'erreur, une destination existante garde son
+    contenu et une destination absente n'est pas créée. Une destination qui n'est
+    pas un fichier ordinaire est refusée (code 1). Aucun dossier n'est créé.
     """
     if not args.chemin:
         args.parser.print_usage(sys.stderr)
@@ -195,10 +198,16 @@ def run_exporter(args: argparse.Namespace) -> int:
             f"impossible d'écrire « {args.chemin} »"
         )
     try:
-        chemin.write_bytes(contenu)
+        write_atomically(chemin, contenu)
+    except NotRegularFileError as erreur:
+        return report_error(
+            f"impossible d'écrire le fichier « {args.chemin} » : {erreur.strerror} "
+            "(dossier, tube nommé ou fichier spécial) ; rien n'a été modifié"
+        )
     except OSError as erreur:
         return report_error(
-            f"impossible d'écrire le fichier « {args.chemin} » : {erreur.strerror or erreur}"
+            f"impossible d'écrire le fichier « {args.chemin} » : "
+            f"{erreur.strerror or erreur} ; la destination n'a pas été modifiée"
         )
     print(f"Notes exportées dans {args.chemin}.")
     return 0
