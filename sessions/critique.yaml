@@ -1,189 +1,209 @@
-# Critique de la spécification « Carnet de notes » — version 1 (e171eca)
-# Passe de planification, branche plan/v1. Aucun plan n’est écrit à ce stade.
-# Révision : le format du plan est désormais fourni par la demande de passe et `AGENTS.md`
-# sera écrit avec le plan ; l’ancienne question Q1 et les manques correspondants sont retirés.
-# Les codes des questions restantes sont conservés pour rester stables.
+# Critique de la spécification « Carnet de notes » — version 2 (6a03a43)
+# Passe de planification différentielle, branche plan/v2. Aucun fichier de session n'est écrit.
+# `spec/SPECIFICATION.md` est inchangé depuis la version 1 ; seul `spec/retours-01.md`
+# (retours sur la livraison v0.1.0, commit 9274fc8) est nouveau. La critique porte sur ces
+# quatre retours et sur leurs conséquences pour le plan en vigueur (sessions 01 à 05, fusionnées
+# et gardées identiques). Les codes de question de la version 1 (Q2 à Q11) sont clos ; les
+# codes de cette version repartent de Q12 pour rester uniques dans l'historique du plan.
 
 manques:
   - >-
-    Modèle d'une note non défini (E2) : texte seul ou titre + corps, date de création,
-    identifiant, étiquettes, texte multiligne accepté ou non, longueur maximale.
+    Retour 4 : la nature du numéro n'est pas définie. Numéro de position (1 à N, recalculé
+    après chaque suppression, cohérent avec les sections `## Note N` de l'export) ou
+    identifiant stable (jamais réattribué, mais qui exige d'ajouter un champ au format de
+    stockage `[{"texte": ...}]` et de migrer les carnets v0.1.0 existants).
   - >-
-    Mode de saisie non défini (E2) : argument positionnel de `carnet ajouter`, entrée
-    standard, ou éditeur externe. « Relue à l'identique » suppose de préciser le traitement
-    des espaces de début/fin, des sauts de ligne et des caractères non ASCII.
+    Retour 4 : la forme de l'affichage numéroté de `carnet lister` n'est pas donnée
+    (séparateur entre numéro et texte, alignement, traitement des notes multilignes dont
+    seule la première ligne peut porter le numéro).
   - >-
-    Aucune commande de relecture n'est spécifiée (E2) : le critère « relue à l'identique »
-    exige un moyen de relire une note (`carnet lister`, `carnet afficher`…), qui n'apparaît
-    dans aucune exigence.
+    Retour 4 : « un message clair » pour un numéro inexistant ne fixe pas le code de sortie
+    (1 erreur d'exécution ou 2 usage incorrect), ni le cas d'un argument non entier, nul ou
+    négatif, ni le message affiché après une suppression réussie, ni une éventuelle
+    confirmation avant suppression.
   - >-
-    Stockage local non précisé (Contraintes techniques) : emplacement par défaut du fichier,
-    moyen de le surcharger (indispensable pour isoler les tests), format (JSON, JSON Lines,
-    Markdown…), encodage, comportement si le fichier est absent ou corrompu.
+    Retour 4 : l'effet sur `carnet chercher` n'est pas dit. Aujourd'hui `chercher` affiche
+    les notes « comme `lister` » ; sans numéro, une note trouvée ne peut pas être supprimée
+    sans repasser par `lister`.
   - >-
-    Sémantique de la recherche non précisée (E3) : sous-chaîne ou mot entier, sensibilité à
-    la casse et aux accents, un ou plusieurs mots, format de sortie, code de sortie quand
-    aucune note ne correspond.
+    Retour 1 : l'attendu laisse le choix entre refus (code 1 ou 2) et simple avertissement,
+    et ne précise pas comment reconnaître « le fichier de stockage » : même chemin textuel,
+    chemin résolu (liens symboliques, `..`), même fichier physique (`os.path.samefile`, liens
+    physiques), ni le cas où le carnet n'existe pas encore (un export à cet endroit créerait
+    un Markdown que `ajouter` refuserait ensuite de relire).
   - >-
-    Export non précisé (E4) : chemin du fichier produit (argument obligatoire, option, nom
-    par défaut), écrasement d'un fichier existant, structure du Markdown (titres, ordre des
-    notes, métadonnées), comportement avec un carnet vide.
+    Retour 2 : l'attendu accepte soit la conservation des 30 notes (sérialisation par
+    verrou), soit une erreur signalée ; le choix n'est pas fait, pas plus que le délai
+    d'attente maximal d'un verrou, l'emplacement d'un éventuel fichier de verrou, ni les
+    commandes concernées (toute lecture-modification-écriture : `ajouter` et la future
+    `supprimer`).
   - >-
-    Guide utilisateur non localisé (E5) : emplacement (README.md, docs/GUIDE.md…), langue,
-    et manière de vérifier automatiquement le critère « chaque commande avec un exemple ».
+    Retour 2 : les plateformes prises en charge ne sont pas dites. La bibliothèque standard
+    n'offre pas de verrou de fichier portable (`fcntl.flock` sur POSIX, `msvcrt.locking` sur
+    Windows) ; la CI ne tourne que sur `ubuntu-latest`.
   - >-
-    Version (E1) : valeur initiale, format (SemVer ?) et source unique (pyproject.toml lue
-    via importlib.metadata, ou constante dans le paquet) non précisés.
+    Retour 2 : le défaut est aléatoire (23 à 28 notes sur 30) ; un test qui le « reproduit »
+    peut passer par chance sans correctif. Le critère « un test reproduit le défaut » doit
+    être complété par un test déterministe (verrou tenu par le test, puis vérification que
+    `ajouter` attend ou échoue).
   - >-
-    Comportement d'erreur transverse absent : codes de sortie, langue des messages (les
-    commandes étant en français), sortie d'erreur standard, aide `carnet --help`.
+    Retour 3 : l'écriture par fichier temporaire et renommage change des comportements non
+    décrits : droits du fichier produit (`tempfile.mkstemp` crée en 0600, alors que
+    l'écriture actuelle suit le masque `umask`), destination qui est un lien symbolique
+    (`os.replace` remplace le lien au lieu de la cible), destination qui n'est pas un fichier
+    ordinaire (`/dev/stdout`, tube nommé), fichier temporaire laissé en cas d'arrêt brutal.
   - >-
-    Outillage non précisé : système de construction du paquet (setuptools, hatchling…),
-    bornes de version de Python (« 3.12 » exactement ou « >= 3.12 »), contenu de l'extra
-    `dev` que la CI tente d'installer (`pip install -e ".[dev]"`).
-  - >-
-    Périmètre fonctionnel implicite : la suppression et la modification de notes ne sont
-    ni demandées ni exclues explicitement.
+    Version : rien ne dit si la livraison 2 change la version affichée par
+    `carnet --version` (aujourd'hui `0.1.0` dans `pyproject.toml`) ni quelle session la
+    change.
 
 contradictions:
   - >-
-    E3 « Dépend de : E1 » contre le critère d'E3 « `carnet chercher` rend les notes qui
-    contiennent le mot cherché » : vérifier ce critère suppose des notes enregistrées, donc
-    soit la commande `carnet ajouter` (E2), soit le format de stockage qu'E2 définit. La
-    dépendance déclarée est incomplète : E3 dépend en pratique d'E2, ou au minimum d'un
-    module de stockage qu'il faudrait livrer avec E1.
+    Retour 4 (« `carnet lister` affiche un numéro devant chaque note ») contre E2 (« une note
+    saisie avec `carnet ajouter` est relue à l'identique ») et contre le critère 1 de la
+    session 02 fusionnée (« `carnet lister` affiche ce texte octet pour octet ») : la sortie de
+    `lister` ne sera plus le texte exact. Le retour, d'origine « porteur », prime sur la
+    spécification ; la nouvelle session doit modifier les tests existants de
+    `tests/test_ajouter_lister.py`, les exemples rejoués de `docs/GUIDE.md` (section
+    `carnet lister`, vérifiés par `tests/test_guide.py`) et le guide de test de la
+    livraison 1, sans supprimer de test : « identique » s'entendra « identique après le
+    préfixe de numéro ».
   - >-
-    E2 (critère « relue à l'identique ») contre la liste des exigences E1–E5 : le critère
-    présuppose une commande de lecture qu'aucune exigence ne définit ni ne place dans le
-    découpage.
+    Retour 1 contre le critère 4 de la session 04 fusionnée (« Un fichier existant à
+    `CHEMIN` est écrasé ») et l'hypothèse Q5 de la critique v1 : l'export doit désormais
+    refuser un `CHEMIN` qui désigne le carnet. Ce n'est pas un écart à `spec/SPECIFICATION.md`
+    (E4 n'en dit rien) mais une exception à une règle posée par le plan.
   - >-
-    E5 « Dépend de : E1 » contre son critère « le guide décrit chaque commande avec un
-    exemple » : les commandes `ajouter`, `chercher` et `exporter` sont livrées par E2, E3 et
-    E4 ; un guide terminé après E1 seule ne peut pas satisfaire le critère. E5 dépend en
-    pratique d’E2, E3 et E4 (ou doit être découpée en un squelette après E1 et un complément
-    en fin de plan).
+    Retour 3 contre la description de `carnet exporter` (« Un fichier existant est écrasé »)
+    telle que livrée : un renommage atomique remplace le fichier (nouvel inode, liens
+    physiques et droits non conservés) au lieu de le réécrire en place.
+  - >-
+    Ordre de passe contre l'état du dépôt : les sessions « R1 » et « R2 » sont déclarées
+    fusionnées ou abandonnées et à garder identiques, mais aucun fichier `sessions/R1*` ni
+    `sessions/R2*` n'existe sur `main` ni sur `plan/v2` (seules 01 à 05 existent). Elles ne
+    peuvent être ni conservées ni citées en dépendance.
 
 hypotheses:
   - >-
-    Le paquet Python s'appelle `carnet`, expose la commande `carnet` via
-    `[project.scripts]` dans `pyproject.toml`, déclare `requires-python = ">=3.12"` et un
-    extra `dev` contenant pytest (cohérent avec la CI fournie).
+    Les sessions 01 à 05 restent identiques ; chaque retour de `spec/retours-01.md` est
+    couvert par une nouvelle session numérotée à partir de 06 (les numéros R1 et R2 ne sont
+    pas réutilisés).
   - >-
-    L'interface en ligne de commande utilise `argparse` de la bibliothèque standard, sans
-    dépendance d'exécution externe (cohérent avec « aucune dépendance réseau »).
+    Toutes les nouvelles sessions touchent `src/carnet/cli.py` : elles sont enchaînées par
+    `depend_de` (pas d'exécution parallèle sur ce fichier). La suppression (retour 4) dépend
+    de la session du verrou (retour 2), car elle fait elle aussi une
+    lecture-modification-écriture du carnet ; les sessions d'export (retours 1 et 3) se
+    suivent car elles modifient toutes deux `run_exporter`.
   - >-
-    Les sous-commandes, messages et documentation sont en français ; les identifiants de
-    code sont en anglais sauf les termes métier (`carnet`, `note`, `ajouter`, `chercher`,
-    `exporter`).
+    Chaque nouvelle session exige un test pytest qui échoue sur le code de `9274fc8` et
+    passe après correctif (reproduction du défaut), en plus des critères repris de
+    l'attendu du retour.
   - >-
-    Le chemin du fichier de stockage peut être surchargé par une variable d'environnement,
-    ce qui permet aux tests d'utiliser un répertoire temporaire sans toucher au carnet réel.
+    La session du retour 4 déclare `docs/GUIDE.md` et `tests/test_ajouter_lister.py` : la
+    règle « Guide » d'`AGENTS.md` impose de décrire `supprimer` et le nouveau `lister` avec un
+    exemple, et `tests/test_guide.py` rejoue les exemples (son test de couverture du guide
+    prévoit déjà le cas d'une sous-commande `supprimer`).
   - >-
-    La CI (`.github/workflows/ci.yml`) reste inchangée : les agents n'ont pas la permission
-    `workflows` ; seuls `pyproject.toml`, le code et les tests sont livrés.
+    Tout reste en bibliothèque standard, sans accès réseau ; toutes les sessions sont en
+    environnement `CLOUD`, sans secret ni jalon humain ; la CI `.github/workflows/ci.yml`
+    n'est pas modifiée.
   - >-
-    Le découpage suit l'ordre E1 → E2 → E3 → E4, E5 pouvant être menée après E1 mais
-    complétée une fois toutes les commandes connues (le guide doit décrire chaque commande).
-  - >-
-    Chaque critère d'exigence se traduit par au moins un test pytest de bout en bout
-    appelant la commande (par `subprocess` ou par la fonction `main`), compté dans
-    l'artefact `junit`.
-  - >-
-    Toutes les sessions s’exécutent en environnement `CLOUD`, sans secret ni jalon humain :
-    la spécification exclut tout service externe et toute dépendance réseau.
+    Les lectures seules (`lister`, `chercher`, `exporter`) n'ont pas besoin du verrou :
+    l'écriture du carnet est déjà atomique (fichier temporaire puis `os.replace`), un
+    lecteur voit l'ancien ou le nouveau contenu.
 
 questions:
-  - code: Q2
+  - code: Q12
     texte: >-
-      Qu'est-ce qu'une note, et comment la relit-on pour satisfaire le critère d'E2
-      (« relue à l'identique ») ?
+      Retour 4 : le numéro affiché par `carnet lister` et attendu par `carnet supprimer`
+      est-il une position ou un identifiant stable ?
     bloquante: true
     options:
       - >-
-        Texte libre seul, saisi en argument (`carnet ajouter "texte"`), avec une commande
-        `carnet lister` ajoutée à E2 pour relire : périmètre minimal, une commande de plus
-        à documenter dans E5.
+        Position dans l'ordre de saisie (1 à N), recalculée après chaque suppression :
+        aucun changement du format de stockage ni migration, numéros identiques aux
+        sections `## Note N` de l'export ; mais après `supprimer 2`, l'ancienne note 3
+        devient la note 2.
       - >-
-        Texte libre avec date de création et identifiant, relu par `carnet lister` :
-        export et recherche plus riches, format de stockage plus engageant et tests
-        dépendant de l'horloge.
-      - >-
-        Texte libre seul, sans nouvelle commande : la relecture passe par `carnet chercher`
-        ou par la lecture du fichier de stockage : aucune commande ajoutée, mais E2 devient
-        dépendant d'E3 ou du format interne.
+        Identifiant stable, attribué à l'ajout et jamais réutilisé : un numéro désigne
+        toujours la même note ; mais le format JSON gagne un champ, les carnets v0.1.0 sont
+        migrés à la première écriture (session plus lourde, choix difficile à défaire) et
+        l'export doit choisir quel numéro afficher.
     recommandation: >-
-      Option 1 : texte libre seul (UTF-8, multiligne via l'entrée standard si l'argument est
-      absent) et commande `carnet lister` intégrée à E2 ; c'est le plus petit périmètre qui
-      rend le critère vérifiable.
-  - code: Q3
+      Position dans l'ordre de saisie : périmètre minimal, aucune migration, cohérente avec
+      l'export ; l'identifiant stable reste une suite possible.
+  - code: Q13
     texte: >-
-      Où et sous quel format les notes sont-elles stockées, et comment surcharger
-      l'emplacement ?
+      Retour 4 : sous quelle forme `carnet lister` affiche-t-il le numéro, y compris pour
+      une note multiligne ?
     bloquante: false
     hypothese: >-
-      À défaut, un fichier JSON UTF-8 `notes.json` dans `$XDG_DATA_HOME/carnet/`
-      (repli `~/.local/share/carnet/`), surchargeable par la variable d'environnement
-      `CARNET_FICHIER` ; fichier absent = carnet vide ; fichier illisible = message d'erreur
-      et code de sortie non nul, sans écraser le fichier.
-  - code: Q4
+      À défaut, `N. texte` (numéro, point, espace, puis le texte exact), une note par entrée
+      dans l'ordre de saisie ; pour une note multiligne seule la première ligne porte le
+      numéro, les lignes suivantes sont affichées telles quelles ; un carnet vide produit
+      toujours une sortie vide et le code 0.
+  - code: Q14
     texte: >-
-      Quelle est la sémantique de `carnet chercher` (sous-chaîne ou mot entier, casse,
-      accents, plusieurs mots) ?
+      Retour 4 : quels codes de sortie et messages pour `carnet supprimer` ? Faut-il une
+      confirmation ?
     bloquante: false
     hypothese: >-
-      À défaut, un seul terme obligatoire, recherché comme sous-chaîne insensible à la casse
-      (`str.casefold`), sans normalisation des accents ; les notes trouvées sont affichées
-      dans l'ordre de saisie ; aucun résultat = sortie vide et code de sortie 0.
-  - code: Q5
+      À défaut, pas de confirmation ; succès : « Note N supprimée. » et code 0 ; numéro
+      entier hors de 1..N (dont 0) : message en français sur la sortie d'erreur, code 1,
+      fichier identique octet pour octet ; argument absent, non entier ou négatif (lu comme
+      une option par `argparse`) : code 2.
+  - code: Q15
     texte: >-
-      Où `carnet exporter` écrit-il le fichier Markdown et quelle structure doit-il avoir ?
+      Retour 4 : `carnet chercher` doit-il aussi afficher le numéro de chaque note trouvée
+      (sa position dans le carnet) ?
     bloquante: false
     hypothese: >-
-      À défaut, `carnet exporter CHEMIN` avec chemin obligatoire, écrasement du fichier
-      existant, un titre de niveau 1 « Carnet de notes » puis une section par note dans
-      l'ordre de saisie ; un carnet vide produit le seul titre.
-  - code: Q6
+      À défaut, non : `chercher` n'est pas modifié (périmètre du retour) ; l'ajout du numéro
+      à `chercher` est proposé en suite.
+  - code: Q16
     texte: >-
-      Où se trouve le guide utilisateur (E5) et comment son critère est-il vérifié ?
+      Retour 1 : faut-il refuser ou seulement signaler un export vers le fichier de stockage,
+      et comment reconnaître ce fichier ?
     bloquante: false
     hypothese: >-
-      À défaut, `docs/GUIDE.md` en français, référencé depuis `README.md`, avec une section
-      et un bloc d'exemple par sous-commande ; un test pytest vérifie que chaque sous-commande
-      déclarée par l'analyseur d'arguments figure dans le guide avec un exemple
-      `carnet <commande>`.
-  - code: Q7
+      À défaut, refus avec le code 1 et un message en français sur la sortie d'erreur, le
+      carnet restant identique octet pour octet ; le refus vaut si `CHEMIN` résolu
+      (`Path.resolve`, liens symboliques suivis) est égal au chemin résolu du carnet, ou si
+      les deux existent et désignent le même fichier (`os.path.samefile`), y compris quand
+      le carnet n'existe pas encore.
+  - code: Q17
     texte: >-
-      Quelle version initiale afficher (E1) et d'où vient-elle ?
+      Retour 2 : en cas d'ajouts simultanés, faut-il attendre son tour (toutes les notes
+      conservées) ou échouer avec une erreur ? Quelles plateformes faut-il prendre en charge ?
     bloquante: false
     hypothese: >-
-      À défaut, `0.1.0` (SemVer), déclarée une seule fois dans `pyproject.toml` et lue via
-      `importlib.metadata.version("carnet")` ; `carnet --version` affiche « carnet 0.1.0 ».
-  - code: Q8
+      À défaut, attente : `ajouter` (et plus tard `supprimer`) prend un verrou exclusif
+      `fcntl.flock` sur un fichier voisin `.<nom du carnet>.lock` (créé au besoin, jamais
+      supprimé) pendant toute la lecture-modification-écriture ; au-delà de 10 secondes
+      d'attente, code 1 et message en français, aucune note perdue ni écrite. Plateformes
+      POSIX (Linux, macOS) seulement, comme la CI ; Windows est hors périmètre et cité en
+      suite.
+  - code: Q18
     texte: >-
-      Quelles conventions d'erreur adopter (langue des messages, codes de sortie) ?
+      Retour 3 : quel comportement pour les droits du fichier exporté, une destination qui
+      est un lien symbolique, et une destination qui n'est pas un fichier ordinaire ?
     bloquante: false
     hypothese: >-
-      À défaut, messages en français sur la sortie d'erreur, code 0 en cas de succès, 1 pour
-      une erreur d'exécution (fichier illisible…), 2 pour un usage incorrect (comportement
-      par défaut d'argparse).
-  - code: Q9
+      À défaut, le fichier temporaire est créé dans le dossier de la destination (après
+      résolution des liens symboliques, le lien est donc conservé et sa cible remplacée),
+      avec les droits d'une création ordinaire (0666 moins le `umask`), puis renommé par
+      `os.replace` ; en cas d'échec le temporaire est supprimé et l'ancienne destination
+      reste intacte ; une destination existante qui n'est pas un fichier ordinaire est
+      refusée avec le code 1. Le test reproduit l'interruption par
+      `resource.setrlimit(RLIMIT_FSIZE)` dans un sous-processus ou par une écriture
+      simulée en échec.
+  - code: Q19
     texte: >-
-      La suppression et la modification de notes font-elles partie du périmètre ?
+      La livraison 2 change-t-elle la version affichée par `carnet --version`, et qui la
+      change ?
     bloquante: false
     hypothese: >-
-      À défaut, non : elles sont hors périmètre de la version 1 et ne seront proposées qu'en
-      suites.
-  - code: Q10
-    texte: >-
-      La dépendance d'E3 doit-elle être corrigée en « E1, E2 » (voir contradictions) ?
-    bloquante: false
-    hypothese: >-
-      À défaut, E3 est planifiée après E2 et ses tests créent les notes avec
-      `carnet ajouter` ; la spécification n'est pas modifiée par le planificateur.
-  - code: Q11
-    texte: >-
-      La dépendance d'E5 doit-elle être corrigée en « E2, E3, E4 » (voir contradictions) ?
-    bloquante: false
-    hypothese: >-
-      À défaut, E5 est planifiée en dernière session, après E2, E3 et E4, pour que le guide
-      couvre toutes les commandes ; la spécification n'est pas modifiée par le planificateur.
+      À défaut, la session de la nouvelle commande `supprimer` (seule évolution
+      fonctionnelle) passe `version` de `0.1.0` à `0.2.0` dans `pyproject.toml` et met à jour la valeur
+      attendue `VERSION_ATTENDUE` de `tests/test_version.py` (seul endroit où le test code la
+      version en dur) ; le guide garde `0.1.0` comme simple exemple de forme.
