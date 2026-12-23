@@ -3,6 +3,7 @@
 Les notes des tests de bout en bout sont toujours créées avec `carnet ajouter`.
 """
 
+import re
 import shutil
 import subprocess
 import sys
@@ -83,8 +84,20 @@ def test_chercher_meme_format_que_lister():
     lister = carnet("lister")
     chercher = carnet("chercher", "note")
     assert chercher.returncode == 0
-    assert chercher.stdout == lister.stdout
-    assert chercher.stdout == "".join(t + "\n" for t in textes).encode("utf-8")
+    # Session 09 : `lister` numérote ses notes, `chercher` garde les textes seuls
+    # (hypothèse Q15). On compare à `lister` privée de ses préfixes `N. `.
+    attendu = "".join(t + "\n" for t in textes).encode("utf-8")
+    assert chercher.stdout == attendu
+    sortie_lister = lister.stdout.decode("utf-8")
+    for numero in range(1, len(textes) + 1):
+        prefixe = f"{numero}. "
+        assert sortie_lister.startswith(prefixe)
+        sortie_lister = sortie_lister[len(prefixe) :]
+        texte = textes[numero - 1] + "\n"
+        assert sortie_lister.startswith(texte)
+        sortie_lister = sortie_lister[len(texte) :]
+    assert sortie_lister == ""
+    assert not re.match(rb"\d+\. ", chercher.stdout)
 
 
 def test_chercher_sous_chaine_au_milieu_d_un_mot(capsys):

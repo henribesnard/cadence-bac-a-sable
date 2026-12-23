@@ -228,7 +228,9 @@ def test_le_guide_existe_et_est_en_francais():
 def test_l_analyseur_declare_les_commandes_attendues():
     """Garde-fou de la lecture de l'analyseur : la liste n'est jamais vide."""
     elements = elements_a_documenter(build_parser())
-    assert {"ajouter", "lister", "chercher", "exporter", "--version"} <= set(elements)
+    assert {"ajouter", "lister", "chercher", "exporter", "supprimer", "--version"} <= set(
+        elements
+    )
 
 
 @pytest.mark.parametrize("element", elements_a_documenter(build_parser()))
@@ -247,11 +249,11 @@ def test_une_commande_non_documentee_est_detectee():
     parser = build_parser()
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
-            action.add_parser("supprimer")
+            action.add_parser("renommer")
     texte = GUIDE.read_text(encoding="utf-8")
     manques = manques_du_guide(texte, elements_a_documenter(parser))
     assert len(manques) == 1
-    assert manques[0].startswith("supprimer :")
+    assert manques[0].startswith("renommer :")
 
 
 def test_une_section_sans_exemple_est_detectee():
