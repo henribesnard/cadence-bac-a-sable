@@ -2,11 +2,14 @@
 
 ## État à la fin de la session
 
-**bloquée** — tout le périmètre est livré et ses tests passent, mais un test d'une autre
-session, `tests/test_verrou.py::test_lectures_non_bloquees_par_le_verrou` (session 08),
-compare la sortie de `carnet lister` à `une note\n` sans numéro. Ce fichier ne fait pas
-partie des fichiers autorisés de la session 09 : la CI reste rouge sur ce seul test
-(critère 11) tant que le porteur n'a pas tranché (voir « Problèmes rencontrés »).
+**bloquée** (passe 2) — tout le périmètre est livré et ses tests passent, mais
+`tests/test_verrou.py::test_lectures_non_bloquees_par_le_verrou` (session 08) échoue
+toujours. La décision du 23/12/2026
+(`decisions/2026-12-23-tests-test-verrou-py-228-session-08-attend-une-note-n-de.md`)
+annonce que la ligne 228 « est adaptée sur main (commit XXXXXXX) ». Or, à la fusion de
+`origin/main` (`17dfc6c`) dans la branche, `main` ne contient que le fichier de décision :
+`tests/test_verrou.py:228` attend toujours `une note\n`, et l'identifiant de commit cité
+est un texte de remplacement. La correction annoncée n'a donc pas été posée.
 
 ## Ce qui a été fait
 
@@ -54,7 +57,7 @@ partie des fichiers autorisés de la session 09 : la CI reste rouge sur ce seul 
 | 8 | oui | `python -m pytest tests/test_guide.py` : 19 passés (rejeu de tous les exemples, dont la section `carnet supprimer`) ; nom fictif `renommer` |
 | 9 | oui | `carnet --version` → `carnet 0.2.0` ; `tests/test_version.py` passe avec `VERSION_ATTENDUE = "0.2.0"` |
 | 10 | oui | `test_supprimer.py::test_retour_4_lister_numerote_et_supprimer_existe`. Sur `9274fc8` (`git worktree add /tmp/ancien 9274fc8` puis `PYTHONPATH=/tmp/ancien/src python -m pytest tests/test_supprimer.py::test_retour_4…`) : **échec** `assert 'Acheter du p...' == '1. Acheter d...'` ; et `main(['supprimer','1'])` y donne `invalid choice: 'supprimer'`, code 2. Sur la branche : **1 passed** |
-| 11 | non | Critères 1 à 6 couverts (ci-dessus). En local : 277 passés, **1 échec** : `tests/test_verrou.py::test_lectures_non_bloquees_par_le_verrou` (ligne 228 attend `une note\n`, `lister` écrit désormais `1. une note\n`). Fichier hors périmètre : CI rouge sur ce seul test |
+| 11 | non | Critères 1 à 6 couverts (ci-dessus). Passe 2, après fusion de `origin/main` (`17dfc6c`) : `python -m pytest -q` → 277 passés, **1 échec** : `tests/test_verrou.py::test_lectures_non_bloquees_par_le_verrou` (ligne 228 attend toujours `une note\n` ; `lister` écrit `1. une note\n`). Correction annoncée par la décision absente de `main` ; fichier hors périmètre, non modifié |
 | 12 | oui | Ce rapport |
 
 ## Écarts par rapport au prompt de session
@@ -96,8 +99,24 @@ Besoin humain déclaré : poser cette ligne sur `main` (comme pour la décision 
 23/12/2026 sur `tests/test_exporter.py`) ou ajouter `tests/test_verrou.py` aux fichiers
 de la session.
 
+### Passe 2
+
+- Décision appliquée : `origin/main` fusionnée dans la branche (commit de fusion), travail
+  de la session gardé tel quel, `tests/test_verrou.py` non modifié, suite complète relancée.
+- Constat : `git show origin/main:tests/test_verrou.py` montre toujours, ligne 228,
+  `lister.stdout == "une note\n".encode()` ; `git log origin/main -- tests/test_verrou.py`
+  s'arrête au commit de la session 08 (`0961710`). Le seul commit ajouté sur `main` depuis
+  la passe 1 est celui du fichier de décision (`17dfc6c`). La décision cite « commit
+  XXXXXXX », qui n'est pas un identifiant réel.
+- Résultat local : 277 passés, 1 échec (le même test).
+
+Besoin humain redéclaré : poser effectivement sur `main` la ligne 228 adaptée (par exemple
+`assert lister.returncode == 0 and lister.stdout in ("une note\n".encode(), "1. une note\n".encode())`,
+ou la seule sortie numérotée), ou ajouter `tests/test_verrou.py` aux fichiers autorisés
+de la session 09.
+
 ## Prochaine étape
 
-Après correction de `tests/test_verrou.py:228` : fusionner `main` dans la branche,
-relancer la suite complète (attendu : 278 passés), vérifier la CI verte avec l'artefact
-`junit`, puis recette de la session 09.
+Après correction effective de `tests/test_verrou.py:228` sur `main` : fusionner `main`
+dans la branche, relancer la suite complète (attendu : 278 passés), vérifier la CI verte
+avec l'artefact `junit`, puis recette de la session 09.
