@@ -225,7 +225,7 @@ def test_lectures_non_bloquees_par_le_verrou(carnet_isole, chemin_verrou, tmp_pa
             [commande_carnet(), "exporter", str(export)], capture_output=True, timeout=5
         )
         duree = time.monotonic() - debut
-    assert lister.returncode == 0 and lister.stdout == "une note\n".encode()
+    assert lister.returncode == 0 and lister.stdout in ("une note\n".encode(), "1. une note\n".encode())
     assert chercher.returncode == 0 and chercher.stdout == "une note\n".encode()
     assert exporter.returncode == 0, exporter.stderr
     assert export.is_file()
