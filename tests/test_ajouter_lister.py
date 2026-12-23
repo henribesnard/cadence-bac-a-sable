@@ -32,7 +32,8 @@ def test_ajouter_puis_lister_octet_pour_octet():
     assert ajout.stderr == b""
     lecture = carnet("lister")
     assert lecture.returncode == 0
-    assert lecture.stdout == (TEXTE_PIEGE + "\n").encode("utf-8")
+    assert lecture.stdout == ("1. " + TEXTE_PIEGE + "\n").encode("utf-8")
+    assert lecture.stdout.removeprefix(b"1. ") == (TEXTE_PIEGE + "\n").encode("utf-8")
     assert lecture.stderr == b""
 
 
@@ -41,7 +42,7 @@ def test_relecture_octet_pour_octet_avec_locale_c():
     env.pop("PYTHONIOENCODING", None)
     assert carnet("ajouter", TEXTE_PIEGE, env=env).returncode == 0
     lecture = carnet("lister", env=env)
-    assert lecture.stdout == (TEXTE_PIEGE + "\n").encode("utf-8")
+    assert lecture.stdout == ("1. " + TEXTE_PIEGE + "\n").encode("utf-8")
 
 
 def test_module_python_ajouter_lister():
@@ -55,7 +56,7 @@ def test_module_python_ajouter_lister():
     resultat = subprocess.run(
         [sys.executable, "-m", "carnet", "lister"], capture_output=True, timeout=60
     )
-    assert resultat.stdout == b"un\ndeux\n"
+    assert resultat.stdout == b"1. un\n2. deux\n"
 
 
 @pytest.mark.parametrize(
@@ -67,7 +68,8 @@ def test_main_ajouter_lister_identique(texte, capsys):
     assert capsys.readouterr().out == "Note ajoutée.\n"
     assert main(["lister"]) == 0
     capture = capsys.readouterr()
-    assert capture.out == texte + "\n"
+    assert capture.out == "1. " + texte + "\n"
+    assert capture.out.removeprefix("1. ") == texte + "\n"
     assert capture.err == ""
 
 
@@ -80,7 +82,9 @@ def test_lister_dans_l_ordre_de_saisie(capsys):
         assert main(["ajouter", texte]) == 0
     capsys.readouterr()
     assert main(["lister"]) == 0
-    assert capsys.readouterr().out == "".join(t + "\n" for t in textes)
+    assert capsys.readouterr().out == "".join(
+        f"{numero}. {texte}\n" for numero, texte in enumerate(textes, start=1)
+    )
 
 
 def test_lister_carnet_vide_main(capsys, carnet_isole):
@@ -104,6 +108,38 @@ def test_lister_liste_vide_existante(carnet_isole, capsys):
     assert capsys.readouterr().out == ""
 
 
+def test_lister_numerote_exemple_du_critere(capsys):
+    """Session 09, critère 1 : notes `a` puis `b\\nc` → `1. a\\n2. b\\nc\\n`."""
+    assert main(["ajouter", "a"]) == 0
+    assert main(["ajouter", "b\nc"]) == 0
+    capsys.readouterr()
+    assert main(["lister"]) == 0
+    capture = capsys.readouterr()
+    assert capture.out == "1. a\n2. b\nc\n"
+    assert capture.err == ""
+
+
+def test_lister_numerote_commande():
+    for texte in ("a", "b\nc", "  d  "):
+        assert carnet("ajouter", texte).returncode == 0
+    resultat = carnet("lister")
+    assert resultat.returncode == 0
+    assert resultat.stdout == "1. a\n2. b\nc\n3.   d  \n".encode("utf-8")
+    assert resultat.stderr == b""
+
+
+def test_lister_numeros_a_plusieurs_chiffres(capsys):
+    textes = [f"n{i}" for i in range(1, 13)]
+    for texte in textes:
+        assert main(["ajouter", texte]) == 0
+    capsys.readouterr()
+    assert main(["lister"]) == 0
+    lignes = capsys.readouterr().out.splitlines()
+    assert lignes[0] == "1. n1"
+    assert lignes[9] == "10. n10"
+    assert lignes[11] == "12. n12"
+
+
 # --- Critère 3 : emplacement --------------------------------------------------
 
 
@@ -116,7 +152,7 @@ def test_commande_xdg_data_home(tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "CARNET_FICHIER"}
     assert carnet("ajouter", "xdg", env=env).returncode == 0
     assert (tmp_path / "xdg-data" / "carnet" / "notes.json").is_file()
-    assert carnet("lister", env=env).stdout == b"xdg\n"
+    assert carnet("lister", env=env).stdout == b"1. xdg\n"
 
 
 def test_commande_emplacement_par_defaut(tmp_path):
@@ -128,7 +164,7 @@ def test_commande_emplacement_par_defaut(tmp_path):
     assert carnet("ajouter", "maison", env=env).returncode == 0
     fichier = tmp_path / "home" / ".local" / "share" / "carnet" / "notes.json"
     assert json.loads(fichier.read_text(encoding="utf-8")) == [{"texte": "maison"}]
-    assert carnet("lister", env=env).stdout == b"maison\n"
+    assert carnet("lister", env=env).stdout == b"1. maison\n"
 
 
 def test_commande_cree_le_dossier_parent(monkeypatch, tmp_path):
@@ -215,7 +251,7 @@ def test_texte_blanc_refuse_n_ajoute_rien_a_un_carnet_existant(carnet_isole, cap
     assert carnet_isole.read_bytes() == original
     capsys.readouterr()
     assert main(["lister"]) == 0
-    assert capsys.readouterr().out == "garde\n"
+    assert capsys.readouterr().out == "1. garde\n"
 
 
 @pytest.mark.parametrize("texte", ["", "   "])

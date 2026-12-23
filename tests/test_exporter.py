@@ -126,7 +126,13 @@ def test_exporter_contient_toutes_les_notes_comme_lister(tmp_path, capsys):
     textes = [f"note numéro {i}" for i in range(1, 8)]
     ajouter_main(capsys, *textes)
     assert main(["lister"]) == 0
-    listees = capsys.readouterr().out.splitlines()
+    # Session 09 : `lister` préfixe chaque note de `N. ` ; on retire ces préfixes.
+    lignes = capsys.readouterr().out.splitlines()
+    assert [ligne.split(". ", 1)[0] for ligne in lignes] == [
+        str(numero) for numero in range(1, len(textes) + 1)
+    ]
+    listees = [ligne.split(". ", 1)[1] for ligne in lignes]
+    assert listees == textes
     cible = tmp_path / "toutes.md"
     assert main(["exporter", str(cible)]) == 0
     assert cible.read_text(encoding="utf-8") == render_markdown(listees)
@@ -357,7 +363,7 @@ def test_retour_1_export_vers_le_carnet_le_laisse_lisible(carnet_isole):
     assert carnet_isole.read_bytes() == avant
     lister = carnet("lister")
     assert lister.returncode == 0, lister.stderr
-    assert lister.stdout.decode("utf-8") == "Première note\nDeuxième note\n"
+    assert lister.stdout.decode("utf-8") == "1. Première note\n2. Deuxième note\n"
 
 
 def test_refus_meme_chemin_textuel_main(carnet_isole, capsys):
