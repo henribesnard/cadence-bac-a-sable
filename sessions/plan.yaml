@@ -9,10 +9,19 @@ phases:
   - code: "C"
     titre: Documentation
     objectif: un guide utilisateur décrit chaque commande avec un exemple vérifié par un test.
+  - code: "D"
+    titre: Retours sur la livraison 1
+    objectif: >-
+      les quatre retours de `spec/retours-01.md` (livraison v0.1.0, commit `9274fc8`) sont
+      corrigés ou livrés, chacun avec un test qui reproduit le défaut ; la version passe à 0.2.0.
 suites:
-  - Suppression et modification de notes (hors version 1, hypothèse Q9 de la critique).
+  - Modification d'une note existante (la suppression est couverte par la session 09).
   - Saisie d'une note par l'entrée standard quand l'argument est absent (écartée par la décision Q2, option A).
   - Recherche à plusieurs termes, par mot entier ou insensible aux accents (hypothèse Q4).
-  - Date de création et identifiant des notes (option B de Q2, non retenue).
+  - Date de création et identifiant stable des notes (option B de Q2 et option B de Q12, non retenues).
+  - Afficher dans `carnet chercher` le numéro de chaque note trouvée, pour la supprimer sans repasser par `lister` (hypothèse Q15).
+  - Verrou du carnet sous Windows (`msvcrt.locking`) ; la session 08 ne couvre que les plateformes POSIX (hypothèse Q17).
+  - Mise à jour de `livraisons/01/guide-de-test.md` ou rédaction du guide de test de la livraison 2, dont la sortie de `carnet lister` change (session 09).
   - Ajout du lint et du typage à la CI ; c'est au porteur de modifier `.github/workflows/ci.yml`.
   - Mise à jour de la spécification pour corriger les dépendances d'E3 (E1, E2) et d'E5 (E2, E3, E4), voir Q10 et Q11.
+  - Mise à jour de `spec/SPECIFICATION.md` pour intégrer le retour 4 (E2 « relue à l'identique » devient « relue à l'identique après le numéro »).
