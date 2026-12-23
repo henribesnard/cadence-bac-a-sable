@@ -3,10 +3,14 @@
 Les notes des tests de bout en bout sont toujours créées avec `carnet ajouter`.
 """
 
+import errno
+import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -302,11 +306,16 @@ def test_exporter_chemin_est_un_dossier(tmp_path, capsys):
 
 def test_exporter_erreur_d_ecriture_simulee(tmp_path, capsys, monkeypatch):
     ajouter_main(capsys, "une note")
+    ouverture_originale = os.open
 
-    def refuse(self, donnees):
-        raise PermissionError(13, "Permission non accordée")
+    # Depuis la session 07, l'export n'écrit plus par `Path.write_bytes` mais par un
+    # fichier temporaire ouvert avec `os.open` : c'est cette ouverture qui est refusée.
+    def refuse(chemin, *arguments, **options):
+        if Path(chemin).parent == tmp_path:
+            raise PermissionError(13, "Permission non accordée")
+        return ouverture_originale(chemin, *arguments, **options)
 
-    monkeypatch.setattr(Path, "write_bytes", refuse)
+    monkeypatch.setattr(os, "open", refuse)
     cible = tmp_path / "y.md"
     assert main(["exporter", str(cible)]) == 1
     sortie = capsys.readouterr()
@@ -482,3 +491,296 @@ def test_export_vers_une_boucle_de_liens_ne_plante_pas(tmp_path, carnet_isole, c
     assert sortie.out == ""
     assert sortie.err.startswith(f"carnet : erreur : impossible d'écrire le fichier « {tmp_path / 'boucle1'} »")
     assert carnet_isole.read_bytes() == avant
+
+
+# --- Session 07 : écriture atomique de l'export (retour 3) --------------------
+
+POSIX_SEULEMENT = pytest.mark.skipif(
+    sys.platform == "win32", reason="RLIMIT_FSIZE, os.mkfifo et umask : POSIX seulement"
+)
+ANCIEN_CONTENU = "CONTENU IMPORTANT à ne pas perdre\n".encode("utf-8")
+NOTE_LONGUE = "note numéro {} avec un peu de texte pour grossir l'export"
+
+
+def remplir_carnet(chemin, nombre):
+    """Écrit directement un carnet de `nombre` notes, au format du stockage.
+
+    Exception à la règle d'en-tête : 2000 appels à `carnet ajouter` seraient trop
+    lents ; le format est celui que relit `storage.load_notes`.
+    """
+    textes = [NOTE_LONGUE.format(i) for i in range(1, nombre + 1)]
+    chemin.write_text(
+        json.dumps([{"texte": t} for t in textes], ensure_ascii=False), encoding="utf-8"
+    )
+    return textes
+
+
+def exporter_sous_limite(cible, limite, cwd):
+    """Lance `carnet.cli.main(["exporter", cible])` dans un sous-processus limité.
+
+    `RLIMIT_FSIZE` borne la taille des fichiers écrits ; `SIGXFSZ` est ignoré (ce que
+    CPython fait déjà au démarrage), donc l'écriture qui dépasse lève `EFBIG`.
+    """
+    script = (
+        "import resource, signal, sys\n"
+        "signal.signal(signal.SIGXFSZ, signal.SIG_IGN)\n"
+        f"resource.setrlimit(resource.RLIMIT_FSIZE, ({limite}, {limite}))\n"
+        "from carnet.cli import main\n"
+        "sys.exit(main(['exporter', sys.argv[1]]))\n"
+    )
+    environnement = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    return subprocess.run(
+        [sys.executable, "-c", script, str(cible)],
+        capture_output=True,
+        timeout=60,
+        cwd=cwd,
+        env=environnement,
+    )
+
+
+def echec_d_ecriture_attendu(sortie_erreur, chemin_saisi):
+    """Message d'erreur d'écriture en français, sur une seule ligne."""
+    assert sortie_erreur.startswith(f"carnet : erreur : impossible d'écrire le fichier « {chemin_saisi} » : ")
+    assert "la destination n'a pas été modifiée" in sortie_erreur
+    assert sortie_erreur.endswith("\n") and sortie_erreur.count("\n") == 1
+
+
+@POSIX_SEULEMENT
+def test_retour_3_ecriture_interrompue_garde_l_ancien_contenu(tmp_path, carnet_isole):
+    """Rejoue le retour 3 de `spec/retours-01.md` : 2000 notes, limite de 4096 octets."""
+    textes = remplir_carnet(carnet_isole, 2000)
+    assert len(render_markdown(textes).encode("utf-8")) > 100_000
+    cible = tmp_path / "export.md"
+    cible.write_bytes(ANCIEN_CONTENU)
+    noms_avant = sorted(os.listdir(tmp_path))
+    resultat = exporter_sous_limite(cible, 4096, tmp_path)
+    # Ancien code (`9274fc8`) : export.md tronqué à 4096 octets, ancien contenu perdu.
+    assert cible.read_bytes() == ANCIEN_CONTENU, f"destination modifiée : {cible.stat().st_size} octets"
+    assert sorted(os.listdir(tmp_path)) == noms_avant
+    assert resultat.returncode == 1, resultat
+    assert resultat.stdout == b""
+    echec_d_ecriture_attendu(resultat.stderr.decode("utf-8"), cible)
+
+
+@POSIX_SEULEMENT
+def test_ecriture_interrompue_destination_absente_non_creee(tmp_path, carnet_isole):
+    remplir_carnet(carnet_isole, 2000)
+    noms_avant = sorted(os.listdir(tmp_path))
+    resultat = exporter_sous_limite("neuf.md", 4096, tmp_path)
+    assert resultat.returncode == 1, resultat
+    echec_d_ecriture_attendu(resultat.stderr.decode("utf-8"), "neuf.md")
+    assert not (tmp_path / "neuf.md").exists()
+    assert sorted(os.listdir(tmp_path)) == noms_avant
+
+
+@POSIX_SEULEMENT
+def test_export_sous_une_limite_suffisante_reussit(tmp_path, carnet_isole):
+    """Témoin : la même limite, assez grande, laisse passer l'export complet."""
+    textes = remplir_carnet(carnet_isole, 20)
+    cible = tmp_path / "export.md"
+    cible.write_bytes(ANCIEN_CONTENU)
+    resultat = exporter_sous_limite(cible, 1_000_000, tmp_path)
+    assert resultat.returncode == 0, resultat
+    assert cible.read_bytes() == render_markdown(textes).encode("utf-8")
+
+
+def ecriture_partielle_puis_echec(monkeypatch, numero_erreur):
+    """Remplace `os.write` : la 1re écriture n'écrit que la moitié, la 2e échoue."""
+    ecriture_originale = os.write
+    appels = []
+
+    def ecrit(descripteur, donnees):
+        appels.append(len(donnees))
+        if len(appels) == 1:
+            return ecriture_originale(descripteur, bytes(donnees[: len(donnees) // 2]))
+        raise OSError(numero_erreur, os.strerror(numero_erreur))
+
+    monkeypatch.setattr(os, "write", ecrit)
+    return appels
+
+
+def test_echec_simule_en_cours_d_ecriture_garde_l_ancien_contenu(tmp_path, capsys, monkeypatch):
+    ajouter_main(capsys, "Première note", "Deuxième\nsur deux lignes")
+    cible = tmp_path / "export.md"
+    cible.write_bytes(ANCIEN_CONTENU)
+    noms_avant = sorted(os.listdir(tmp_path))
+    appels = ecriture_partielle_puis_echec(monkeypatch, errno.ENOSPC)
+    assert main(["exporter", str(cible)]) == 1
+    monkeypatch.undo()
+    assert len(appels) == 2, "l'écriture partielle doit avoir eu lieu avant l'échec"
+    sortie = capsys.readouterr()
+    assert sortie.out == ""
+    echec_d_ecriture_attendu(sortie.err, cible)
+    assert os.strerror(errno.ENOSPC) in sortie.err
+    assert cible.read_bytes() == ANCIEN_CONTENU
+    assert sorted(os.listdir(tmp_path)) == noms_avant
+
+
+def test_echec_simule_destination_absente_non_creee(tmp_path, capsys, monkeypatch):
+    ajouter_main(capsys, "une note")
+    noms_avant = sorted(os.listdir(tmp_path))
+    ecriture_partielle_puis_echec(monkeypatch, errno.EFBIG)
+    assert main(["exporter", str(tmp_path / "neuf.md")]) == 1
+    monkeypatch.undo()
+    echec_d_ecriture_attendu(capsys.readouterr().err, tmp_path / "neuf.md")
+    assert sorted(os.listdir(tmp_path)) == noms_avant
+
+
+def test_echec_simule_du_renommage_ne_laisse_pas_de_temporaire(tmp_path, capsys, monkeypatch):
+    ajouter_main(capsys, "une note")
+    cible = tmp_path / "export.md"
+    cible.write_bytes(ANCIEN_CONTENU)
+    noms_avant = sorted(os.listdir(tmp_path))
+
+    def refuse(source, destination):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+
+    monkeypatch.setattr(os, "replace", refuse)
+    assert main(["exporter", str(cible)]) == 1
+    monkeypatch.undo()
+    echec_d_ecriture_attendu(capsys.readouterr().err, cible)
+    assert cible.read_bytes() == ANCIEN_CONTENU
+    assert sorted(os.listdir(tmp_path)) == noms_avant
+
+
+def test_temporaire_cache_dans_le_dossier_de_la_cible_puis_fsync(tmp_path, capsys, monkeypatch):
+    """Le temporaire est `.<nom>.<aléa>.tmp`, synchronisé avant le renommage."""
+    ajouter_main(capsys, "une note")
+    evenements = []
+    fsync_original, replace_original = os.fsync, os.replace
+
+    def fsync(descripteur):
+        evenements.append("fsync")
+        return fsync_original(descripteur)
+
+    def replace(source, destination):
+        evenements.append(("replace", Path(source), Path(destination)))
+        return replace_original(source, destination)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    monkeypatch.setattr(os, "replace", replace)
+    cible = tmp_path / "export.md"
+    assert main(["exporter", str(cible)]) == 0
+    monkeypatch.undo()
+    assert evenements[0] == "fsync"
+    _, source, destination = evenements[1]
+    assert destination == cible.resolve()
+    assert source.parent == cible.resolve().parent
+    assert source.name.startswith(".export.md.") and source.name.endswith(".tmp")
+
+
+@POSIX_SEULEMENT
+@pytest.mark.parametrize("masque, droits", [(0o022, 0o644), (0o077, 0o600)])
+def test_droits_d_une_creation_ordinaire(tmp_path, capsys, masque, droits):
+    textes = ["Première note", "Deuxième\nsur deux lignes"]
+    ajouter_main(capsys, *textes)
+    cible = tmp_path / "export.md"
+    ancien_masque = os.umask(masque)
+    try:
+        assert main(["exporter", str(cible)]) == 0
+    finally:
+        os.umask(ancien_masque)
+    assert stat.S_IMODE(os.stat(cible).st_mode) == droits
+    assert cible.read_bytes() == render_markdown(textes).encode("utf-8")
+
+
+@POSIX_SEULEMENT
+def test_droits_d_un_fichier_remplace_sous_umask_022(tmp_path, capsys):
+    """Un fichier remplacé prend les droits d'une création, pas les siens (hors périmètre)."""
+    ajouter_main(capsys, "une note")
+    cible = tmp_path / "export.md"
+    cible.write_bytes(ANCIEN_CONTENU)
+    os.chmod(cible, 0o600)
+    ancien_masque = os.umask(0o022)
+    try:
+        assert main(["exporter", str(cible)]) == 0
+    finally:
+        os.umask(ancien_masque)
+    assert stat.S_IMODE(os.stat(cible).st_mode) == 0o644
+
+
+def test_lien_symbolique_conserve_et_cible_remplacee(tmp_path, capsys):
+    textes = ["Première note", "Deuxième\nsur deux lignes"]
+    ajouter_main(capsys, *textes)
+    sous = tmp_path / "ailleurs"
+    sous.mkdir()
+    reelle = sous / "cible.md"
+    reelle.write_bytes(ANCIEN_CONTENU)
+    lien = tmp_path / "lien.md"
+    os.symlink(reelle, lien)
+    assert main(["exporter", str(lien)]) == 0
+    assert os.path.islink(lien)
+    assert os.readlink(lien) == str(reelle)
+    assert reelle.read_bytes() == render_markdown(textes).encode("utf-8")
+    assert sorted(os.listdir(tmp_path)) == ["ailleurs", "lien.md", "notes.json"]
+    assert os.listdir(sous) == ["cible.md"]
+
+
+def test_lien_symbolique_relatif_vers_fichier_absent(tmp_path, capsys):
+    """Un lien pendant reste un lien ; sa cible est créée."""
+    ajouter_main(capsys, "une note")
+    lien = tmp_path / "lien.md"
+    os.symlink("cible.md", lien)
+    assert main(["exporter", str(lien)]) == 0
+    assert os.path.islink(lien)
+    assert (tmp_path / "cible.md").read_text(encoding="utf-8") == render_markdown(["une note"])
+
+
+def refus_non_ordinaire_attendu(sortie_erreur, chemin_saisi):
+    assert sortie_erreur == (
+        f"carnet : erreur : impossible d'écrire le fichier « {chemin_saisi} » : "
+        "ce n'est pas un fichier ordinaire (dossier, tube nommé ou fichier spécial) ; "
+        "rien n'a été modifié\n"
+    )
+
+
+def test_destination_dossier_refusee_sans_rien_modifier(tmp_path, capsys):
+    ajouter_main(capsys, "une note")
+    dossier = tmp_path / "dossier.md"
+    dossier.mkdir()
+    (dossier / "dedans.txt").write_bytes(ANCIEN_CONTENU)
+    noms_avant = sorted(os.listdir(tmp_path))
+    assert main(["exporter", str(dossier)]) == 1
+    sortie = capsys.readouterr()
+    assert sortie.out == ""
+    refus_non_ordinaire_attendu(sortie.err, dossier)
+    assert os.listdir(dossier) == ["dedans.txt"]
+    assert (dossier / "dedans.txt").read_bytes() == ANCIEN_CONTENU
+    assert sorted(os.listdir(tmp_path)) == noms_avant
+
+
+def test_lien_symbolique_vers_un_dossier_refuse(tmp_path, capsys):
+    ajouter_main(capsys, "une note")
+    dossier = tmp_path / "dossier"
+    dossier.mkdir()
+    lien = tmp_path / "lien.md"
+    os.symlink(dossier, lien)
+    assert main(["exporter", str(lien)]) == 1
+    refus_non_ordinaire_attendu(capsys.readouterr().err, lien)
+    assert os.path.islink(lien) and os.listdir(dossier) == []
+
+
+@POSIX_SEULEMENT
+def test_destination_tube_nomme_refusee_sans_blocage(tmp_path):
+    """Le refus intervient avant toute ouverture : pas d'attente d'un lecteur."""
+    ajouter("une note")
+    tube = tmp_path / "tube.md"
+    os.mkfifo(tube)
+    noms_avant = sorted(os.listdir(tmp_path))
+    debut = time.monotonic()
+    resultat = subprocess.run(
+        [shutil.which("carnet"), "exporter", str(tube)], capture_output=True, timeout=10
+    )
+    assert time.monotonic() - debut < 10
+    assert resultat.returncode == 1, resultat
+    assert resultat.stdout == b""
+    refus_non_ordinaire_attendu(resultat.stderr.decode("utf-8"), tube)
+    assert stat.S_ISFIFO(os.lstat(tube).st_mode)
+    assert sorted(os.listdir(tmp_path)) == noms_avant
+
+
+@POSIX_SEULEMENT
+def test_destination_fichier_special_refusee(tmp_path, capsys):
+    ajouter_main(capsys, "une note")
+    assert main(["exporter", "/dev/null"]) == 1
+    refus_non_ordinaire_attendu(capsys.readouterr().err, "/dev/null")
