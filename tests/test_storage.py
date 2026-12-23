@@ -95,7 +95,11 @@ def test_lecture_d_un_fichier_ecrit_a_la_main(carnet_isole):
 
 def test_aucun_fichier_temporaire_restant(carnet_isole):
     add_note("x")
-    assert sorted(p.name for p in carnet_isole.parent.iterdir()) == [carnet_isole.name]
+    # Session 08 : le fichier de verrou `.notes.json.lock` reste, par conception.
+    assert sorted(p.name for p in carnet_isole.parent.iterdir()) == [
+        f".{carnet_isole.name}.lock",
+        carnet_isole.name,
+    ]
 
 
 # --- Fichier invalide (critère 5) ---------------------------------------------
@@ -176,7 +180,11 @@ def test_echec_d_ecriture_laisse_le_fichier_intact(carnet_isole, monkeypatch):
     with pytest.raises(StorageError, match="impossible d'écrire"):
         add_note("après")
     assert carnet_isole.read_bytes() == original
-    assert sorted(p.name for p in carnet_isole.parent.iterdir()) == [carnet_isole.name]
+    # Session 08 : le fichier de verrou `.notes.json.lock` reste, par conception.
+    assert sorted(p.name for p in carnet_isole.parent.iterdir()) == [
+        f".{carnet_isole.name}.lock",
+        carnet_isole.name,
+    ]
 
 
 def test_texte_non_encodable(carnet_isole):

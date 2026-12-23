@@ -45,6 +45,16 @@ cet ordre :
 Le fichier n'existe pas tant qu'aucune note n'a été ajoutée : un fichier absent vaut un
 carnet vide. La première commande `carnet ajouter` le crée, avec ses dossiers parents.
 
+À côté du carnet, `carnet ajouter` crée aussi un fichier de verrou caché, du même nom
+précédé d'un point et suivi de `.lock` (`.notes.json.lock` pour `notes.json`). Il sert à
+ce que plusieurs `carnet ajouter` lancés en même temps enregistrent toutes leurs notes :
+chacun attend son tour, **10 secondes au plus**. Au-delà, la commande renvoie le code 1
+avec un message d'erreur et le carnet n'est pas modifié ; il suffit de la relancer. Ce
+fichier vide n'est jamais supprimé par le carnet et ne doit pas l'être pendant qu'une
+commande tourne. `carnet lister`, `carnet chercher` et `carnet exporter` n'attendent
+jamais : ils lisent le carnet tel qu'il est. Le verrou suppose un système POSIX, comme
+Linux, et un disque local ; il n'est pas garanti sur un partage réseau.
+
 Pour utiliser un autre carnet le temps d'une commande, définissez `CARNET_FICHIER`
 devant elle. Un chemin relatif part du répertoire courant :
 
