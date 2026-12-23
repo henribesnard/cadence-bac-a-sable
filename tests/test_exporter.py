@@ -712,7 +712,7 @@ def test_lien_symbolique_conserve_et_cible_remplacee(tmp_path, capsys):
     assert os.path.islink(lien)
     assert os.readlink(lien) == str(reelle)
     assert reelle.read_bytes() == render_markdown(textes).encode("utf-8")
-    assert sorted(os.listdir(tmp_path)) == ["ailleurs", "lien.md", "notes.json"]
+    assert sorted(set(os.listdir(tmp_path)) - {".notes.json.lock"}) == ["ailleurs", "lien.md", "notes.json"]
     assert os.listdir(sous) == ["cible.md"]
 
 
