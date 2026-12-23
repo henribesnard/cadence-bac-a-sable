@@ -131,8 +131,19 @@ Un terme vide est refusé avec le code 2.
 ## `carnet exporter` — exporter en Markdown
 
 `carnet exporter CHEMIN` écrit toutes les notes, dans l'ordre de saisie, dans un fichier
-Markdown encodé en UTF-8. Un fichier existant est écrasé. Le dossier qui doit contenir
-le fichier doit déjà exister : `carnet` ne crée pas de dossier.
+Markdown encodé en UTF-8. Le dossier qui doit contenir le fichier doit déjà exister :
+`carnet` ne crée pas de dossier.
+
+Un fichier existant est remplacé entièrement, ou laissé intact en cas d'erreur : l'export
+est d'abord écrit dans un fichier temporaire caché du même dossier, puis renommé sur la
+destination. Si l'écriture échoue (disque plein, taille de fichier limitée…), la commande
+s'arrête avec le code 1, l'ancien contenu est conservé, aucun fichier temporaire ne reste
+et une destination absente n'est pas créée. Le fichier écrit a les droits d'une création
+ordinaire (par exemple `644` sous `umask 022`), y compris quand il en remplace un autre.
+Si la destination est un lien symbolique, le lien est conservé et c'est le fichier qu'il
+désigne qui est remplacé. Une destination qui existe sans être un fichier ordinaire
+(dossier, tube nommé, périphérique comme `/dev/null`) est refusée avec le code 1, sans
+rien modifier.
 
 ```bash
 carnet exporter notes.md
