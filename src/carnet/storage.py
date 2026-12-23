@@ -9,14 +9,30 @@ Emplacement du fichier, dans l'ordre :
 Format : JSON encodé en UTF-8 (caractères non ASCII écrits tels quels), une liste
 ordonnée d'objets `{"texte": "..."}`, dans l'ordre de saisie. Un fichier absent
 vaut carnet vide.
+
+Écritures concurrentes : toute modification passe par `update_notes`, qui prend un
+verrou exclusif (`fcntl.flock`) sur le fichier `.<nom du carnet>.lock`, voisin du
+carnet, et attend son tour au plus `LOCK_TIMEOUT` secondes. Les lectures ne prennent
+pas le verrou : l'écriture étant atomique, elles voient l'ancien ou le nouveau
+contenu. POSIX seulement.
 """
 
+import errno
+import fcntl
 import json
 import os
 import tempfile
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 ENCODING = "utf-8"
+
+LOCK_TIMEOUT = 10.0
+"""Délai maximal d'attente du verrou du carnet, en secondes."""
+
+LOCK_RETRY_INTERVAL = 0.05
+"""Intervalle entre deux tentatives de prise du verrou, en secondes."""
 
 
 class StorageError(Exception):
@@ -103,12 +119,88 @@ def _write_notes(chemin: Path, textes: list[str]) -> None:
         ) from erreur
 
 
+def lock_path() -> Path:
+    """Renvoie le chemin du fichier de verrou : `.<nom du carnet>.lock`, voisin du carnet."""
+    chemin = notes_path()
+    return chemin.parent / f".{chemin.name}.lock"
+
+
+def _acquire_lock(verrou: Path) -> int:
+    """Ouvre `verrou` (créé au besoin) et y prend un verrou exclusif.
+
+    Retente toutes les `LOCK_RETRY_INTERVAL` secondes jusqu'à `LOCK_TIMEOUT`.
+    Renvoie le descripteur, à fermer pour relâcher le verrou. Lève `StorageError`
+    si le fichier ne peut pas être ouvert ou si le délai est dépassé. Le fichier de
+    verrou n'est jamais supprimé : le supprimer ouvrirait une course entre deux
+    processus.
+    """
+    try:
+        verrou.parent.mkdir(parents=True, exist_ok=True)
+        descripteur = os.open(verrou, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o666)
+    except OSError as erreur:
+        raise StorageError(
+            f"impossible d'ouvrir le fichier de verrou « {verrou} » : "
+            f"{erreur.strerror or erreur} ; rien n'a été modifié"
+        ) from erreur
+    echeance = time.monotonic() + LOCK_TIMEOUT
+    try:
+        while True:
+            try:
+                fcntl.flock(descripteur, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return descripteur
+            except OSError as erreur:
+                if erreur.errno not in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
+                    raise StorageError(
+                        f"impossible de verrouiller « {verrou} » : "
+                        f"{erreur.strerror or erreur} ; rien n'a été modifié"
+                    ) from erreur
+            restant = echeance - time.monotonic()
+            if restant <= 0:
+                raise StorageError(
+                    f"le carnet « {notes_path()} » est occupé par une autre commande "
+                    f"depuis plus de {LOCK_TIMEOUT:g} secondes (verrou « {verrou} ») ; "
+                    "rien n'a été modifié, réessayez plus tard"
+                )
+            time.sleep(min(LOCK_RETRY_INTERVAL, restant))
+    except BaseException:
+        os.close(descripteur)
+        raise
+
+
+def update_notes(transform: Callable[[list[str]], list[str]]) -> list[str]:
+    """Modifie le carnet sous verrou exclusif : lecture, modification, écriture.
+
+    1. prend le verrou `lock_path()` (attente au plus `LOCK_TIMEOUT` secondes) ;
+    2. relit le carnet (`load_notes`) ;
+    3. appelle `transform(textes)`, qui renvoie la nouvelle liste des textes
+       (elle peut modifier et renvoyer la liste reçue) ;
+    4. écrit le résultat de façon atomique ;
+    5. relâche le verrou, y compris si une étape a échoué.
+
+    Renvoie la liste écrite. Lève `StorageError` (message en français) si le verrou
+    ne peut pas être pris, si le carnet est invalide ou s'il ne peut pas être écrit ;
+    le carnet reste alors intact. Une exception levée par `transform` remonte telle
+    quelle, sans écriture. À utiliser pour toute modification du carnet, afin que
+    deux commandes simultanées ne perdent pas de notes.
+    """
+    descripteur = _acquire_lock(lock_path())
+    try:
+        textes = transform(load_notes())
+        _write_notes(notes_path(), textes)
+        return textes
+    finally:
+        os.close(descripteur)
+
+
 def add_note(texte: str) -> None:
-    """Ajoute une note à la fin du carnet.
+    """Ajoute une note à la fin du carnet, sous verrou (`update_notes`).
 
     Le carnet existant est d'abord relu : s'il est invalide, `StorageError` est
     levée et le fichier reste intact.
     """
-    textes = load_notes()
-    textes.append(texte)
-    _write_notes(notes_path(), textes)
+
+    def ajouter(textes: list[str]) -> list[str]:
+        textes.append(texte)
+        return textes
+
+    update_notes(ajouter)
