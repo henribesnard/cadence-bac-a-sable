@@ -3,6 +3,7 @@
 Les notes des tests de bout en bout sont toujours créées avec `carnet ajouter`.
 """
 
+import os
 import shutil
 import subprocess
 import sys
@@ -322,3 +323,162 @@ def test_exporter_aide_en_francais(capsys):
     aide = capsys.readouterr().out
     assert "fichier Markdown" in aide
     assert "chemin" in aide
+
+
+# --- Session 06 : refus d'un export vers le fichier du carnet (retour 1) -------
+
+
+def refus_attendu(resultat, chemin_saisi):
+    """Vérifie le refus : code 1, rien sur la sortie standard, message en français."""
+    assert resultat.returncode == 1, resultat
+    assert resultat.stdout == b""
+    erreur = resultat.stderr.decode("utf-8")
+    assert erreur.startswith("carnet : erreur : ")
+    assert f"« {chemin_saisi} »" in erreur
+    assert "fichier du carnet" in erreur
+    assert erreur.endswith("\n") and erreur.count("\n") == 1
+
+
+def test_retour_1_export_vers_le_carnet_le_laisse_lisible(carnet_isole):
+    """Rejoue les étapes du retour 1 de `spec/retours-01.md`."""
+    ajouter("Première note", "Deuxième note")
+    avant = carnet_isole.read_bytes()
+    resultat = carnet("exporter", str(carnet_isole))
+    refus_attendu(resultat, str(carnet_isole))
+    assert carnet_isole.read_bytes() == avant
+    lister = carnet("lister")
+    assert lister.returncode == 0, lister.stderr
+    assert lister.stdout.decode("utf-8") == "Première note\nDeuxième note\n"
+
+
+def test_refus_meme_chemin_textuel_main(carnet_isole, capsys):
+    ajouter_main(capsys, "a", "b")
+    avant = carnet_isole.read_bytes()
+    assert main(["exporter", str(carnet_isole)]) == 1
+    sortie = capsys.readouterr()
+    assert sortie.out == ""
+    assert sortie.err == (
+        f"carnet : erreur : « {carnet_isole} » est le fichier du carnet ; "
+        "export refusé pour ne pas écraser les notes\n"
+    )
+    assert carnet_isole.read_bytes() == avant
+
+
+@pytest.mark.parametrize(
+    "chemin_saisi",
+    ["notes.json", "./notes.json", "sous/../notes.json", "sous/../../{nom}/notes.json"],
+)
+def test_refus_chemin_relatif_ou_avec_points(tmp_path, carnet_isole, monkeypatch, chemin_saisi):
+    ajouter("a", "b")
+    (tmp_path / "sous").mkdir()
+    chemin_saisi = chemin_saisi.format(nom=tmp_path.name)
+    monkeypatch.chdir(tmp_path)
+    avant = carnet_isole.read_bytes()
+    refus_attendu(carnet("exporter", chemin_saisi), chemin_saisi)
+    assert carnet_isole.read_bytes() == avant
+
+
+def test_refus_carnet_designe_par_chemin_relatif(tmp_path, monkeypatch):
+    """`CARNET_FICHIER` relatif, export par chemin absolu vers le même fichier."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CARNET_FICHIER", "travail.json")
+    ajouter("a")
+    cible = tmp_path / "travail.json"
+    avant = cible.read_bytes()
+    refus_attendu(carnet("exporter", str(cible)), str(cible))
+    assert cible.read_bytes() == avant
+
+
+def test_refus_lien_symbolique_vers_le_carnet(tmp_path, carnet_isole):
+    ajouter("a", "b")
+    lien = tmp_path / "lien.md"
+    os.symlink(carnet_isole, lien)
+    avant = carnet_isole.read_bytes()
+    refus_attendu(carnet("exporter", str(lien)), str(lien))
+    assert carnet_isole.read_bytes() == avant
+    assert lien.is_symlink()
+
+
+def test_refus_carnet_lui_meme_lien_symbolique(tmp_path, monkeypatch):
+    """`CARNET_FICHIER` est un lien symbolique ; l'export vise le fichier réel."""
+    reel = tmp_path / "reel.json"
+    lien = tmp_path / "lien.json"
+    monkeypatch.setenv("CARNET_FICHIER", str(reel))
+    ajouter("a")
+    os.symlink(reel, lien)
+    monkeypatch.setenv("CARNET_FICHIER", str(lien))
+    avant = reel.read_bytes()
+    refus_attendu(carnet("exporter", str(reel)), str(reel))
+    assert reel.read_bytes() == avant
+
+
+def test_refus_lien_physique_vers_le_carnet(tmp_path, carnet_isole):
+    ajouter("a", "b")
+    lien = tmp_path / "physique.md"
+    os.link(carnet_isole, lien)
+    assert os.path.samefile(lien, carnet_isole)
+    avant = carnet_isole.read_bytes()
+    refus_attendu(carnet("exporter", str(lien)), str(lien))
+    assert carnet_isole.read_bytes() == avant
+    assert lien.read_bytes() == avant
+
+
+def test_refus_carnet_absent_ne_cree_rien(tmp_path, carnet_isole):
+    assert not carnet_isole.exists()
+    refus_attendu(carnet("exporter", str(carnet_isole)), str(carnet_isole))
+    assert not carnet_isole.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_refus_carnet_absent_chemin_relatif(tmp_path, carnet_isole, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    refus_attendu(carnet("exporter", "./notes.json"), "./notes.json")
+    assert not carnet_isole.exists()
+
+
+def test_refus_carnet_par_defaut_xdg(tmp_path, monkeypatch):
+    """Sans `CARNET_FICHIER`, le carnet est sous `XDG_DATA_HOME`."""
+    monkeypatch.delenv("CARNET_FICHIER")
+    ajouter("a")
+    reel = tmp_path / "xdg-data" / "carnet" / "notes.json"
+    avant = reel.read_bytes()
+    refus_attendu(carnet("exporter", str(reel)), str(reel))
+    assert reel.read_bytes() == avant
+
+
+def test_export_vers_un_autre_fichier_du_meme_dossier_reste_permis(tmp_path, carnet_isole):
+    """Critère 4 : un nom voisin du carnet n'est pas le carnet ; il est écrasé."""
+    ajouter("Première note", "Deuxième\nsur deux lignes")
+    voisin = tmp_path / "notes.json.md"
+    voisin.write_text("ancien\n", encoding="utf-8")
+    copie = tmp_path / "copie.json"
+    copie.write_bytes(carnet_isole.read_bytes())
+    for cible in (voisin, copie):
+        resultat = carnet("exporter", str(cible))
+        assert resultat.returncode == 0, resultat.stderr
+        assert cible.read_bytes() == ATTENDU_DEUX_NOTES.encode("utf-8")
+    assert carnet("lister").returncode == 0
+
+
+def test_export_vers_lien_symbolique_ailleurs_reste_permis(tmp_path):
+    ajouter("Première note", "Deuxième\nsur deux lignes")
+    autre = tmp_path / "autre.md"
+    autre.write_text("ancien\n", encoding="utf-8")
+    lien = tmp_path / "lien.md"
+    os.symlink(autre, lien)
+    resultat = carnet("exporter", str(lien))
+    assert resultat.returncode == 0, resultat.stderr
+    assert autre.read_bytes() == ATTENDU_DEUX_NOTES.encode("utf-8")
+
+
+def test_export_vers_une_boucle_de_liens_ne_plante_pas(tmp_path, carnet_isole, capsys):
+    """Une boucle de liens symboliques n'est pas le carnet : erreur d'écriture, code 1."""
+    ajouter_main(capsys, "a")
+    os.symlink(tmp_path / "boucle2", tmp_path / "boucle1")
+    os.symlink(tmp_path / "boucle1", tmp_path / "boucle2")
+    avant = carnet_isole.read_bytes()
+    assert main(["exporter", str(tmp_path / "boucle1")]) == 1
+    sortie = capsys.readouterr()
+    assert sortie.out == ""
+    assert sortie.err.startswith(f"carnet : erreur : impossible d'écrire le fichier « {tmp_path / 'boucle1'} »")
+    assert carnet_isole.read_bytes() == avant
