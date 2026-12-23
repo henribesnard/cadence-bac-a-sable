@@ -6,6 +6,7 @@ Codes de sortie : 0 en cas de succès, 1 pour une erreur d'exécution,
 
 import argparse
 import os
+import re
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -52,7 +53,11 @@ def build_parser() -> argparse.ArgumentParser:
     lister = commandes.add_parser(
         "lister",
         help="affiche toutes les notes dans l'ordre de saisie",
-        description="Affiche toutes les notes, dans l'ordre de saisie, une par ligne.",
+        description=(
+            "Affiche toutes les notes, dans l'ordre de saisie, chacune précédée de "
+            "son numéro (« 1. », « 2. »…). Ce numéro est celui qu'attend "
+            "`carnet supprimer`."
+        ),
     )
     lister.set_defaults(func=run_lister, parser=lister)
 
@@ -80,7 +85,39 @@ def build_parser() -> argparse.ArgumentParser:
     )
     exporter.add_argument("chemin", help="chemin du fichier Markdown à écrire")
     exporter.set_defaults(func=run_exporter, parser=exporter)
+
+    supprimer = commandes.add_parser(
+        "supprimer",
+        help="supprime une note par son numéro",
+        description=(
+            "Supprime la note qui porte ce numéro dans `carnet lister`, sans "
+            "demander de confirmation. Les notes suivantes avancent d'un rang."
+        ),
+    )
+    supprimer.add_argument(
+        "numero",
+        type=note_number,
+        help="numéro de la note, tel qu'affiché par `carnet lister`",
+    )
+    supprimer.set_defaults(func=run_supprimer, parser=supprimer)
     return parser
+
+
+NUMERO = re.compile(r"[0-9]+")
+
+
+def note_number(valeur: str) -> int:
+    """Convertit l'argument de `supprimer` en entier positif ou nul.
+
+    Seuls les chiffres ASCII sont acceptés : `abc`, `1.5`, `-1`, `+1` ou ` 1` sont
+    refusés (`argparse.ArgumentTypeError`, code 2). `0` est accepté ici et refusé
+    ensuite comme numéro inexistant (code 1).
+    """
+    if not NUMERO.fullmatch(valeur):
+        raise argparse.ArgumentTypeError(
+            f"numéro de note invalide : « {valeur} » (entier positif attendu)"
+        )
+    return int(valeur)
 
 
 def report_error(message: str) -> int:
@@ -134,18 +171,22 @@ def run_ajouter(args: argparse.Namespace) -> int:
 
 
 def run_lister(args: argparse.Namespace) -> int:
-    """Sous-commande `lister` : écrit chaque note suivie d'un saut de ligne."""
+    """Sous-commande `lister` : écrit `N. texte` et un saut de ligne pour chaque note.
+
+    N est la position dans l'ordre de saisie, à partir de 1. Une note multiligne
+    n'a le numéro que sur sa première ligne.
+    """
     try:
         textes = storage.load_notes()
     except storage.StorageError as erreur:
         return report_error(str(erreur))
-    for texte in textes:
-        sys.stdout.write(texte + "\n")
+    for numero, texte in enumerate(textes, start=1):
+        sys.stdout.write(f"{numero}. {texte}\n")
     return 0
 
 
 def run_chercher(args: argparse.Namespace) -> int:
-    """Sous-commande `chercher` : écrit les notes trouvées, comme `lister`."""
+    """Sous-commande `chercher` : écrit le texte des notes trouvées, sans numéro."""
     if not args.terme.strip():
         args.parser.print_usage(sys.stderr)
         print(
@@ -210,6 +251,20 @@ def run_exporter(args: argparse.Namespace) -> int:
             f"{erreur.strerror or erreur} ; la destination n'a pas été modifiée"
         )
     print(f"Notes exportées dans {args.chemin}.")
+    return 0
+
+
+def run_supprimer(args: argparse.Namespace) -> int:
+    """Sous-commande `supprimer` : retire la note de position `numero`.
+
+    Un numéro hors de 1..N, ou un carnet invalide, renvoie le code 1 sans modifier
+    ni créer le carnet.
+    """
+    try:
+        storage.delete_note(args.numero)
+    except storage.StorageError as erreur:
+        return report_error(str(erreur))
+    print(f"Note {args.numero} supprimée.")
     return 0
 
 

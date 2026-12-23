@@ -204,3 +204,44 @@ def add_note(texte: str) -> None:
         return textes
 
     update_notes(ajouter)
+
+
+class NoteNotFoundError(StorageError):
+    """Le numéro demandé ne désigne aucune note du carnet ; message en français."""
+
+
+def _check_position(numero: int, textes: list[str]) -> None:
+    """Lève `NoteNotFoundError` si `numero` n'est pas dans 1..len(textes)."""
+    if 1 <= numero <= len(textes):
+        return
+    if not textes:
+        etat = "le carnet est vide"
+    elif len(textes) == 1:
+        etat = "le carnet contient 1 note"
+    else:
+        etat = f"le carnet contient {len(textes)} notes, numérotées de 1 à {len(textes)}"
+    raise NoteNotFoundError(f"aucune note numéro {numero} : {etat} ; rien n'a été modifié")
+
+
+def delete_note(numero: int) -> str:
+    """Supprime la note de position `numero` (1 = première saisie) et renvoie son texte.
+
+    Le numéro est la position dans l'ordre de saisie, celle qu'affiche `carnet lister`
+    (décision Q12, option A) ; les notes suivantes avancent d'un rang.
+
+    Le carnet est d'abord lu sans verrou : un carnet invalide (`StorageError`) ou un
+    numéro hors de 1..N (`NoteNotFoundError`) est signalé sans prendre le verrou, donc
+    sans créer ni le carnet, ni son dossier, ni le fichier de verrou. La suppression
+    elle-même passe par `update_notes`, qui relit le carnet sous verrou et revérifie le
+    numéro avant toute écriture ; en cas d'erreur, le fichier reste intact.
+    """
+    _check_position(numero, load_notes())
+    supprime: list[str] = []
+
+    def supprimer(textes: list[str]) -> list[str]:
+        _check_position(numero, textes)
+        supprime.append(textes.pop(numero - 1))
+        return textes
+
+    update_notes(supprimer)
+    return supprime[0]
