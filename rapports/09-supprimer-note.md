@@ -2,14 +2,11 @@
 
 ## État à la fin de la session
 
-**bloquée** (passe 2) — tout le périmètre est livré et ses tests passent, mais
-`tests/test_verrou.py::test_lectures_non_bloquees_par_le_verrou` (session 08) échoue
-toujours. La décision du 23/12/2026
-(`decisions/2026-12-23-tests-test-verrou-py-228-session-08-attend-une-note-n-de.md`)
-annonce que la ligne 228 « est adaptée sur main (commit XXXXXXX) ». Or, à la fusion de
-`origin/main` (`17dfc6c`) dans la branche, `main` ne contient que le fichier de décision :
-`tests/test_verrou.py:228` attend toujours `une note\n`, et l'identifiant de commit cité
-est un texte de remplacement. La correction annoncée n'a donc pas été posée.
+**terminée** (passe 3) — tout le périmètre est livré. La ligne 228 de
+`tests/test_verrou.py` a été adaptée sur `main` par le porteur (commit `7cb1d70`, décision
+`decisions/2026-12-23-la-decision-du-23-12-2026-annonce-que-tests-test-verrou-py.md`) ;
+`origin/main` (`e766ee8`) est fusionnée dans la branche et la suite complète passe :
+278 tests, aucun échec.
 
 ## Ce qui a été fait
 
@@ -57,7 +54,7 @@ est un texte de remplacement. La correction annoncée n'a donc pas été posée.
 | 8 | oui | `python -m pytest tests/test_guide.py` : 19 passés (rejeu de tous les exemples, dont la section `carnet supprimer`) ; nom fictif `renommer` |
 | 9 | oui | `carnet --version` → `carnet 0.2.0` ; `tests/test_version.py` passe avec `VERSION_ATTENDUE = "0.2.0"` |
 | 10 | oui | `test_supprimer.py::test_retour_4_lister_numerote_et_supprimer_existe`. Sur `9274fc8` (`git worktree add /tmp/ancien 9274fc8` puis `PYTHONPATH=/tmp/ancien/src python -m pytest tests/test_supprimer.py::test_retour_4…`) : **échec** `assert 'Acheter du p...' == '1. Acheter d...'` ; et `main(['supprimer','1'])` y donne `invalid choice: 'supprimer'`, code 2. Sur la branche : **1 passed** |
-| 11 | non | Critères 1 à 6 couverts (ci-dessus). Passe 2, après fusion de `origin/main` (`17dfc6c`) : `python -m pytest -q` → 277 passés, **1 échec** : `tests/test_verrou.py::test_lectures_non_bloquees_par_le_verrou` (ligne 228 attend toujours `une note\n` ; `lister` écrit `1. une note\n`). Correction annoncée par la décision absente de `main` ; fichier hors périmètre, non modifié |
+| 11 | oui | Critères 1 à 6 couverts (ci-dessus). Passe 3, après fusion de `origin/main` (`e766ee8`, qui contient `7cb1d70`) : `python -m pytest -q --junitxml=…` → **278 passed**, aucun échec, dont `tests/test_verrou.py::test_lectures_non_bloquees_par_le_verrou`. `tests/test_verrou.py` non modifié par la session |
 | 12 | oui | Ce rapport |
 
 ## Écarts par rapport au prompt de session
@@ -115,8 +112,18 @@ Besoin humain redéclaré : poser effectivement sur `main` la ligne 228 adaptée
 ou la seule sortie numérotée), ou ajouter `tests/test_verrou.py` aux fichiers autorisés
 de la session 09.
 
+### Passe 3
+
+- Décision appliquée : `git fetch origin`, puis fusion de `origin/main` (`e766ee8`) dans
+  la branche. `main` contient désormais `7cb1d70` (« Test du verrou : accepter la sortie
+  numérotée de lister »), qui fait accepter à la ligne 228 `une note\n` ou
+  `1. une note\n`.
+- Travail de la session gardé tel quel (aucun changement sous `src/`, `tests/` hors
+  fusion, `docs/` ni `pyproject.toml`) ; `tests/test_verrou.py` non modifié par la session.
+- Résultat local (environnement virtuel, `pip install -e ".[dev]"`, commande `carnet`
+  dans le `PATH`) : **278 passés**, aucun échec.
+
 ## Prochaine étape
 
-Après correction effective de `tests/test_verrou.py:228` sur `main` : fusionner `main`
-dans la branche, relancer la suite complète (attendu : 278 passés), vérifier la CI verte
-avec l'artefact `junit`, puis recette de la session 09.
+Vérifier la CI verte sur le dernier commit de la branche (artefact `junit`), puis recette
+de la session 09.
